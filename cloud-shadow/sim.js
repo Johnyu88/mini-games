@@ -2,10 +2,23 @@
 var Sim = (function () {
   var C = CONFIG, TAU = Math.PI * 2;
   /** Horizontal centre of a cloud at time t. */
-  function cloudX(c, t) { return c.x + c.amp * Math.sin(TAU * t / c.T + c.ph); }
+  function cloudX(c, t) {
+    if (c.v) return c.x - c.span / 2 + drift(c, t); // 流雲:一直漂,到盡頭從另一端出現
+    return c.x + c.amp * Math.sin(TAU * t / c.T + c.ph);
+  }
+  function drift(c, t) { return ((c.v * t + c.ph) % c.span + c.span) % c.span; }
+  /** 0..1: how much of a drifting cloud's shadow is left near the ends of its track. */
+  function edge(c, t) { if (!c.v) return 1; var q = drift(c, t); return Math.max(0, Math.min(1, Math.min(q, c.span - q) / C.drift_fade - 0.5)); }
+  /** Current width: breathing clouds grow and shrink. */
+  function width(c, t) { return c.br ? c.w * (1 + c.br * Math.sin(TAU * t / c.bT + (c.bph || 0))) : c.w; }
+  /** Seconds of dry weather left for a rain cloud (Infinity for others); 0 while it rains. */
+  function dryLeft(c, t) { if (!c.rain) return Infinity; var q = ((t + c.rain[2]) % c.rain[0] + c.rain[0]) % c.rain[0]; return q < c.rain[1] ? c.rain[1] - q : 0; }
   /** Horizontal centre of that cloud's shadow under the given sun tilt. */
-  function shadowX(c, t, tilt) { return cloudX(c, t) + (c.y - c.cy) * tilt; }
-  function solid(s, i) { return !CLOUDS[i].wisp || s.wisp[i] < C.wisp_life; }
+  function shadowX(c, t, tilt) { return cloudX(c, t) + (c.y - c.cy) * tilt * (c.rev ? -1 : 1); } // 水鏡:倒影往反方向
+  function solid(s, i) {
+    var c = CLOUDS[i];
+    return (!c.wisp || s.wisp[i] < C.wisp_life) && dryLeft(c, s.t) > 0 && edge(c, s.t) > 0;
+  }
   function create(cp) {
     cp = cp || 0;
     var s = { t: 0, tilt: 0, wisp: CLOUDS.map(function () { return 0; }), cp: cp, sunOn: false,
@@ -23,7 +36,7 @@ var Sim = (function () {
     var o = Object.assign({}, s); o.wisp = s.wisp.slice(); o.dew = s.dew.slice(); o.events = []; return o;
   }
   function under(s, i, pad) {
-    var c = CLOUDS[i]; return Math.abs(s.x - shadowX(c, s.t, s.tilt)) <= c.w / 2 + pad;
+    var c = CLOUDS[i]; return Math.abs(s.x - shadowX(c, s.t, s.tilt)) <= width(c, s.t) / 2 + pad;
   }
   function isDeep(s, y) {
     var n = 0;
@@ -53,7 +66,8 @@ var Sim = (function () {
     if (s.sunOn) s.tilt = Math.max(-C.tilt_max, Math.min(C.tilt_max, s.tilt + input.sun * C.tilt_speed * dt));
     if (g >= 0) {
       var dx = shadowX(CLOUDS[g], s.t, s.tilt) - before;
-      s.x += dx; s.platV = dx / dt;
+      if (Math.abs(dx) > 40) s.platV = 0; // 流雲從另一端出現時不把人帶過去
+      else { s.x += dx; s.platV = dx / dt; }
     } else if (g === -2) s.platV = 0;
     for (i = 0; i < CLOUDS.length; i++) if (CLOUDS[i].wisp) {
       if (s.wisp[i] > 0 || g === i) {
@@ -83,6 +97,10 @@ var Sim = (function () {
     if (s.ground === -1) {
       if (!input.hold && !s.cut && s.vy < 0) { s.vy *= C.jump_cut; s.cut = true; }
       s.vy = Math.min(C.max_fall, s.vy + (s.vy < 0 ? C.gravity : C.fall_gravity) * dt);
+      for (i = 0; i < WINDS.length; i++) { // 上升氣流
+        var z = WINDS[i];
+        if (Math.abs(s.x - z.x) < z.w / 2 && s.y > z.top) { s.vy = Math.max(-C.rise_max, s.vy - C.rise_lift * dt); s.lift = true; }
+      }
       var prev = s.y, ny = s.y + s.vy * dt;
       if (s.vy >= 0) {
         var bestY = Infinity, best = -1, k;
@@ -113,5 +131,5 @@ var Sim = (function () {
     }
     if (s.y > C.death_y) { s.dead = C.dead_time; s.falls++; s.events.push('fall'); }
   }
-  return { create: create, step: step, clone: clone, cloudX: cloudX, shadowX: shadowX, solid: solid };
+  return { create: create, step: step, clone: clone, cloudX: cloudX, shadowX: shadowX, solid: solid, width: width, dryLeft: dryLeft, edge: edge };
 })();
