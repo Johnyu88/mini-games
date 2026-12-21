@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>冬至・點燈</title>
+<meta name="claude:search" content="A pop-up storybook game of a snowy Chinese village on winter-solstice night. You walk a child carrying a red lantern through a paper village that stands up around you as you go, and light the lantern at each dark home's door. Light all six to raise a revolving lantern in the square. Papercraft, pop-up book, diorama, cozy walking game.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2140; font-family: "Noto Serif TC", "Songti TC", "PMingLiU", serif; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  /* paper UI: a card of cream stock with a thin dark cut edge, a pale lip on the lit (upper left) edges, a soft navy shadow */
+  .card { background: #f4eee2; color: #2a2330; border-radius: 3px; box-shadow: 0 0 0 1.5px #3a2a26, inset 1.5px 1.5px 0 #fffaf0, 7px 10px 22px #050a2a88;
+          background-image: radial-gradient(#00000008 1px, transparent 1px); background-size: 5px 5px; }
+  #intro { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, 90vw); box-sizing: border-box; padding: 26px 22px 24px; text-align: center; z-index: 5;
+           transform-origin: 50% 100%; transition: transform .8s linear(0, -0.02, -0.017, 0.003, 0.031, 0.065, 0.105, 0.15, 0.199, 0.251, 0.306, 0.362, 0.419, 0.477, 0.536, 0.594, 0.652, 0.708, 0.764, 0.818, 0.871, 0.922, 0.971, 0.997, 0.989, 0.986, 0.987, 0.991, 0.998, 1, 1, 1, 1), opacity .2s .6s; }
+  #intro.gone { transform: translate(-50%, -50%) perspective(900px) rotateX(-90deg); opacity: 0; pointer-events: none; }
+  #intro h1 { margin: 0 0 4px; font-size: 40px; font-weight: 900; letter-spacing: .25em; color: #a3332b; }
+  #intro .sub { font-size: 14px; letter-spacing: .3em; opacity: .65; margin-bottom: 16px; }
+  #intro p { font-size: 16px; line-height: 1.9; margin: 0 0 16px; }
+  #intro .keys { font-size: 13px; opacity: .7; margin-bottom: 18px; line-height: 1.8; }
+  button { font: inherit; cursor: pointer; }
+  .go { background: #a3332b; color: #fff6e6; border: 0; border-radius: 2px; padding: 11px 34px; font-size: 18px; letter-spacing: .3em; font-weight: 700;
+        box-shadow: 0 0 0 1.5px #4a1712, inset 1.5px 1.5px 0 #e3655a, 4px 6px 12px #050a2a66; }
+  .go:active { transform: translateY(1px); }
+  .go:disabled { opacity: .6; cursor: wait; }
+  .go:focus-visible { outline: 3px solid #e2b24c; outline-offset: 3px; }
+  #tag { position: fixed; left: 18px; top: 16px; padding: 8px 16px 8px 14px; font-size: 18px; font-weight: 700; letter-spacing: .12em; z-index: 4;
+         transform-origin: 0 0; transform: rotate(-2deg); display: none; }
+  #tag b { color: #a3332b; font-size: 22px; }
+  #tag .dots { display: inline-flex; gap: 5px; margin-left: 10px; vertical-align: 2px; }
+  #tag .dots i { width: 11px; height: 14px; border-radius: 45%; background: #c9c3b8; box-shadow: 0 0 0 1px #3a2a26; display: inline-block; }
+  #tag .dots i.on { background: #d8402f; box-shadow: 0 0 0 1px #3a2a26, 0 0 8px 2px #ffb04a; }
+  #toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) perspective(900px) rotateX(80deg); transform-origin: 50% 100%; padding: 11px 22px;
+           font-size: 17px; letter-spacing: .08em; max-width: 86vw; width: max-content; text-align: center; opacity: 0; z-index: 4; pointer-events: none;
+           transition: transform .8s linear(0, -0.02, -0.017, 0.003, 0.031, 0.065, 0.105, 0.15, 0.199, 0.251, 0.306, 0.362, 0.419, 0.477, 0.536, 0.594, 0.652, 0.708, 0.764, 0.818, 0.871, 0.922, 0.971, 0.997, 0.989, 0.986, 0.987, 0.991, 0.998, 1, 1, 1, 1), opacity .2s .5s; }
+  #toast.show { transform: translateX(-50%) perspective(900px) rotateX(0deg); opacity: 1;
+           transition: transform 1s linear(0, 0.024, 0.087, 0.18, 0.297, 0.431, 0.574, 0.72, 0.861, 0.993, 1.091, 1.124, 1.095, 1.032, 0.971, 0.936, 0.936, 0.964, 1.003, 1.033, 1.043, 1.032, 1.009, 0.986, 0.974, 0.975, 0.987, 1.002, 1.013, 1.016, 1.011, 1.003, 0.995, 0.992, 0.993, 0.996, 1, 1.002, 1.003, 1.002, 1), opacity .1s; }
+  #end { position: fixed; left: 50%; top: 13%; transform: translateX(-50%); text-align: center; z-index: 4; pointer-events: none; }
+  #end .l { color: #fff1d6; text-shadow: 0 0 18px #ff9a3a, 0 2px 6px #0a0c24; letter-spacing: .4em; opacity: 0; transform: translateY(10px); transition: opacity 1.6s, transform 1.6s; }
+  #end .l.show { opacity: 1; transform: none; }
+  #end .big { font-size: clamp(34px, 6vw, 58px); font-weight: 900; }
+  #end .small { font-size: clamp(15px, 2.2vw, 20px); margin-top: 10px; letter-spacing: .25em; }
+  #again { margin-top: 22px; pointer-events: auto; opacity: 0; transition: opacity 1s; }
+  #again.show { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { #intro, #toast, #end .l { transition: none; } }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "./" } }</script>
+</head>
+<body>
+<div id="intro" class="card">
+  <h1>冬至・點燈</h1>
+  <div class="sub">一年裡，夜最長的一天</div>
+  <p>雪落了一整天，村裡六戶人家的燈還沒點上。<br>提著你的小燈籠，走到每一戶的門口，替他們把燈點亮。</p>
+  <div class="keys">方向鍵 / WASD 走路　·　點地面也能走<br>拖曳轉動視角　·　M 開關音樂</div>
+  <button class="go" id="go" disabled>紙村展開中…</button>
+  <div id="status" style="font-size:12px;opacity:.6;margin-top:10px"></div>
+</div>
+<div id="tag" class="card">燈 <b id="n">0</b> / 6<span class="dots" id="dots"></span></div>
+<div id="toast" class="card"></div>
+<div id="end"><div class="l big" id="e1">冬至快樂</div><div class="l small" id="e2">最長的夜，也點滿了燈</div><div><button class="go" id="again">再走一次</button></div></div>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  let tt = 0;
+  window.UI = {
+    toast(msg, ms = 4200) { const t = $('toast'); clearTimeout(tt); if (!msg) { t.classList.remove('show'); return; } t.textContent = msg; t.classList.add('show'); tt = setTimeout(() => t.classList.remove('show'), ms); },
+    count(n, of) { $('n').textContent = n; [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < n)); },
+    finale() { clearTimeout(tt); $('toast').classList.remove('show'); $('tag').style.display = 'none'; $('e1').classList.add('show'); setTimeout(() => $('e2').classList.add('show'), 1400); setTimeout(() => $('again').classList.add('show'), 3200); },
+  };
+  $('dots').innerHTML = '<i></i>'.repeat(6);
+  // on a touch screen there are no keys: say how to play with a finger
+  if (matchMedia('(pointer: coarse)').matches) document.querySelector('#intro .keys').innerHTML = '點一下地面，就會走過去<br>拖曳轉動視角';
+  $('go').onclick = () => {
+    $('intro').classList.add('gone'); $('tag').style.display = 'block';
+    window.GAME?.start();
+    setTimeout(() => UI.toast('雪地上的東西，走近了才會立起來。先去最近那戶人家的門口吧。', 6000), 900);
+  };
+  $('again').onclick = () => location.reload();
+  // tap or click on the ground to walk there: steers the hero with the same keys the harness reads
+  let down = null, goal = null, held = new Set();
+  const press = (code, on) => { if (on === held.has(code)) return; on ? held.add(code) : held.delete(code); dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true })); };
+  const release = () => { for (const c of [...held]) press(c, false); goal = null; };
+  addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; window.GAME?.unlockMusic?.(); });
+  addEventListener('pointerup', (e) => {
+    if (!down || e.target.tagName !== 'CANVAS') return;
+    const moved = Math.hypot(e.clientX - down[0], e.clientY - down[1]); down = null;
+    if (moved > 8 || !window.GAME) return;
+    const r = e.target.getBoundingClientRect(), p = window.GAME.H.groundAt((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height * 2 - 1));
+    if (p) goal = [p.x, p.z];
+  });
+  addEventListener('keydown', (e) => { if (e.isTrusted && /^(Arrow|Key[WASD])/.test(e.code)) release(); });
+  (function steer() {
+    requestAnimationFrame(steer);
+    if (!goal || !window.GAME) return;
+    const hp = window.GAME.H.hero.group.position, dx = goal[0] - hp.x, dz = goal[1] - hp.z;
+    if (Math.hypot(dx, dz) < 0.6) { release(); return; }
+    press('KeyD', dx > 0.35); press('KeyA', dx < -0.35); press('KeyS', dz > 0.35); press('KeyW', dz < -0.35);
+  })();
+}
+</script>
+<script type="module">
+  // paint the title card first, then build the village (the build prints ~270 cards and holds the page for a moment)
+  const st = document.getElementById('status'), go = document.getElementById('go');
+  addEventListener('error', (e) => { st.textContent = '錯誤：' + (e.message || e.error); });
+  addEventListener('unhandledrejection', (e) => { st.textContent = '錯誤：' + (e.reason?.message || e.reason); });
+  st.textContent = '正在剪紙、摺紙⋯';
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 60)));
+  try { await import('./scene.js'); st.textContent = ''; go.disabled = false; go.textContent = '出門'; }
+  catch (e) { st.textContent = '載入失敗：' + e.message; console.error(e); }
+</script>
+</body>
+</html>
