@@ -128,6 +128,8 @@ function addBrick(kind, hx, hy, enter, fixedHp) {
 const pickOne = a => a[Math.floor(rng() * a.length)];
 function spawnWave() {
   const w = ++run.wave, colX = i => FW / 2 + (i - 3) * CELL_X;
+  const played = w - run.from; // 這一場打了幾波(從據點出發也是從 0 算)
+  if (T.rest_every > 0 && played > 0 && played % T.rest_every === 0) run.restDue = played;
   while (run.mines.length < base('mine')) run.mines.push({ x: 70 + rng() * (FW - 140), y: FH - 130 - rng() * 60 });
   run.waveT = 0; save.bestWave = Math.max(save.bestWave, w); store();
   if (w % 5 === 0) {
@@ -224,13 +226,27 @@ function fire() {
   }
 }
 
+// 魔王的弱點:兩片護甲都碎了才出現,在下緣(朝向戰車的那一面)左右滑動
+const weakOn = k => k.boss && k.hp > 0 && !(k.plates && k.plates.some(p => p.hp > 0));
+// (slides on the run clock: a boss walks by moving its hx, so a phase taken from hx would make the spot jump)
+const weakPos = k => ({ x: k.x + Math.sin(run.time * T.weak_speed) * (k.w / 2 - T.weak_radius - 6), y: k.y + k.h / 2 - T.weak_radius * 0.6 });
+function drawWeak(k) {
+  const p = weakPos(k), pulse = calm ? 1 : 1 + Math.sin(run.time * 8) * 0.12, r = T.weak_radius * pulse;
+  c.save(); c.translate(p.x, p.y);
+  c.globalAlpha = 0.35; disc(0, 0, r * 1.5, '#ffe27a'); c.globalAlpha = 1;
+  disc(0, 0, r, '#ffd23f'); disc(0, 0, r * 0.62, '#ff6b3d'); disc(0, 0, r * 0.28, '#fff7d6');
+  c.restore();
+}
 function hurtBrick(k, dmg) {
   if (k.hp <= 0) return;
   if (k.boss && k.plates && k.plates.some(p => p.hp > 0)) dmg *= T.armor_ratio; // 護甲還在
   k.hp -= dmg; k.flash = 0.1;
   if (k.hp > 0.001) return;
   k.hp = 0; run.kills++;
-  if (k.plate) { say(k.x, k.y - 40, '護甲碎了!', '#f6c445', 30); sfx(300, 80, 0.3, 'square', 0.3); }
+  if (k.plate) {
+    say(k.x, k.y - 40, '護甲碎了!', '#f6c445', 30); sfx(300, 80, 0.3, 'square', 0.3);
+    if (k.owner && weakOn(k.owner)) say(FW / 2, 452, '弱點出現了!瞄準發光的地方', '#ffe27a', 28);
+  }
   if (k.kind === 'splitter' && !k.child) for (const q of [-1, 1]) { // 分裂磚:碎成兩塊小磚
     const n = addBrick('normal', clamp(k.x + q * 26, BW / 2, FW - BW / 2), k.y, 0, Math.max(1, Math.round(k.max * T.split_share)));
     Object.assign(n, { child: true, w: Math.round(BW * 0.6), h: Math.round(BH * 0.75), cool: 1 });
@@ -268,7 +284,10 @@ function ballHit(b, k) {
     k.flash = 0.05; run.fx.push({ x: b.x, y: k.y + k.h / 2, vx: 0, vy: -60, t: 0.25, color: '#ffffff', s: 6 }); sfx(1800, 1200, 0.05, 'square', 0.12);
     return;
   }
-  hurtBrick(k, damage() * (b.iron ? T.iron_damage : 1));
+  let weak = 1;
+  if (weakOn(k)) { const p = weakPos(k); if (Math.hypot(b.x - p.x, b.y - p.y) < T.weak_radius + radius()) weak = T.weak_mult; }
+  hurtBrick(k, damage() * (b.iron ? T.iron_damage : 1) * weak);
+  if (weak > 1) { run.fx.push({ ring: true, x: b.x, y: b.y, t: 0.25, vx: 0, vy: 0 }); sfx(1400, 700, 0.07, 'triangle', 0.16); }
   if (b.iron) sfx(200, 90, 0.1, 'square', 0.22); else sfx(520, 380, 0.05, 'triangle', 0.18);
   if (has('frost') && !k.boss && k.hp > 0 && !(k.thaw > 0) && rng() < base('frost')) { k.frozen = T.frost_time; k.thaw = T.frost_time + 1.5; } // 剛解凍不會馬上再凍
   if (!run.st.blast) return;
@@ -407,6 +426,7 @@ function stepSmall(k, dt) {
 }
 
 function step(dt) {
+  if (run.restDue) { const n = run.restDue; run.restDue = 0; restBreak(n); return; }
   const R = run, alive = R.hp > 0;
   R.waveT += dt; R.inv = Math.max(0, R.inv - dt); R.cool = Math.max(0, R.cool - dt); R.shake = Math.max(0, R.shake - 40 * dt);
   R.slow = Math.max(0, R.slow - dt);
@@ -830,6 +850,13 @@ function pause() {
     ${settings()}<button class="alt" data-act="mute">音效:${save.mute ? '關' : '開'}</button><button class="alt" data-act="quit">撤退回家(金幣全部帶走)</button></div>`);
 }
 function resume() { mode = 'play'; show(null); }
+// 疲勞提醒:這一場連續打了 rest_every 波,停下來問一聲(新的一波已經排好,但還沒開始動)
+function restBreak(played) {
+  if (mode !== 'play') return;
+  mode = 'pause';
+  show(`<div class="box narrow"><h2>休息一下吧</h2><p>這一場已經連續打了 ${played} 波。<br>讓眼睛和手指休息一下,喝口水再回來。</p>
+    <button class="go" data-act="resume">繼續打</button><button class="alt" data-act="quit">回家(金幣全部帶走)</button></div>`);
+}
 const ACTS = {
   intro: () => { if (save.intro) startRun(startAt); else { save.intro = true; store(); playMovie(0, 'start'); } },
   read: id => showStory(STORY.find(s => s.at === +id), false),
@@ -1033,6 +1060,7 @@ function drawBrick(k) {
   else if (k.frozen > 0) { c.globalAlpha = 0.55; box(-BW / 2 - 4, -BH / 2 - 4, BW + 8, BH + 8, 9, '#aef0ff'); c.globalAlpha = 1; lines('#ffffff', 3, [[-34, -14], [-22, -22]], [[-34, -2], [-10, -22]]); }
   if (k.boss) { box(-15, 8, 30, 10, 3, '#1d0a12'); for (const q of [-12, -4, 4]) poly([[q, 8], [q + 8, 8], [q + 4, 14]], '#fffaf0'); }
   c.restore();
+  if (weakOn(k)) drawWeak(k);
 }
 const ballColor = () => run && run.fever > 0 ? '#ffd23f' : ({ pierce: '#7fe3ef', blast: '#ff9b4a' }[save.equipped.core] || '#fff3c4');
 function drawTank() {

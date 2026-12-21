@@ -44,6 +44,7 @@ window.CONFIG = {
   advance_per_wave: { value: 0.2, min: 0, max: 5, step: 0.1 }, // 每波前進加快多少
   advance_cap: { value: 18, min: 5, max: 80, step: 1 },
   wave_rest: { value: 1.2, min: 0.2, max: 5, step: 0.1 }, // 清完後休息幾秒
+  rest_every: { value: 30, min: 0, max: 100, step: 5 },   // 這一場連續打了幾波就停下來提醒休息;0 = 不提醒
 
   // ---- 魔王:5 的倍數是小魔王,10 的倍數是大魔王 ----
   hp_mini: { value: 130, min: 10, max: 500, step: 5 },
@@ -55,7 +56,9 @@ window.CONFIG = {
 
   // ---- 磚塊 ----
   endless_from: { value: 25, min: 5, max: 100, step: 1 },         // 這一波之後,磚塊每波再多硬一個比例
-  hp_endless: { value: 0.1, min: 0, max: 0.5, step: 0.01 },
+  // 原本 0.1(每波 +10%,越滾越大):第 56 波大魔王要 8.5 萬血,全點攻擊也打不動,後期只剩亂打。
+  // 改成 0:第 25 波以後照原本的曲線平穩變硬,第 56 波大魔王約 1.07 萬血。想再難一點就調回 0.02 到 0.04
+  hp_endless: { value: 0, min: 0, max: 0.5, step: 0.01 },
   advance_speed: { value: 14, min: 0, max: 80, step: 1 },         // 前進速度
   small_curve: { value: 0.75, min: 0.3, max: 1, step: 0.05 },      // 小怪變硬的程度,越小越慢;魔王不受影響
   hp_shield: { value: 6, min: 1, max: 30, step: 1 },
@@ -71,6 +74,10 @@ window.CONFIG = {
   boss_curve: { value: 0.7, min: 0.5, max: 1, step: 0.05 },       // 魔王變硬的程度;越小越不會變成只是血厚
   plate_share: { value: 0.3, min: 0, max: 1, step: 0.05 },         // 每片護甲的血量是本體的幾成
   armor_ratio: { value: 0.25, min: 0, max: 1, step: 0.05 },        // 護甲還在時,本體只吃幾成傷害
+  // 魔王的弱點:兩片護甲都碎了才出現,在魔王下緣左右慢慢滑動;打中弱點傷害加倍。給後期一個要瞄準的地方
+  weak_mult: { value: 3, min: 1, max: 10, step: 0.5 },             // 打中弱點的傷害倍數
+  weak_radius: { value: 26, min: 10, max: 60, step: 1 },           // 弱點大小
+  weak_speed: { value: 1.1, min: 0, max: 4, step: 0.1 },           // 滑動速度,0 = 不動
   hp_normal: { value: 3, min: 1, max: 30, step: 1 },
   hp_rammer: { value: 5, min: 1, max: 30, step: 1 },
   hp_turret: { value: 5, min: 1, max: 30, step: 1 },
