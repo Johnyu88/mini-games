@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小遊戲</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#fbf3e4, #1b1628); --ink: light-dark(#2a2038, #f6eee0); --dim: light-dark(#6e6280, #b8aec8); }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 40px 18px 56px; }
+  h1 { font-size: clamp(36px, 8vw, 52px); line-height: 1.05; margin: 0 0 8px; }
+  main > p { color: var(--dim); margin: 0 0 28px; }
+  .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+  a { display: block; border-radius: 18px; overflow: hidden; color: inherit; text-decoration: none; background: light-dark(#fff, #262036); box-shadow: 0 2px 0 light-dark(#e6d8c2, #0e0b16); }
+  a:focus-visible { outline: 3px solid #f6c445; outline-offset: 3px; }
+  a:hover .art { filter: brightness(1.06); }
+  .art { display: block; width: 100%; height: auto; }
+  .text { padding: 16px 18px 20px; }
+  h2 { margin: 0 0 4px; font-size: 24px; }
+  .text p { margin: 0; color: var(--dim); }
+  .go { display: inline-block; margin-top: 12px; padding: 10px 18px; border-radius: 10px; font-weight: 800; background: #f6c445; color: #2a1e00; }
+</style>
+</head>
+<body>
+<main>
+  <h1>小遊戲</h1>
+  <p>手機和電腦都能玩,打開就開始,不用安裝。</p>
+  <div class="games">
+    <a href="cloud-shadow/">
+      <svg class="art" viewBox="0 0 480 260" role="img" aria-label="小柴站在雲的影子上">
+        <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fcbe0"/><stop offset=".6" stop-color="#fbe6c4"/><stop offset="1" stop-color="#fff6da"/></linearGradient></defs>
+        <rect width="480" height="260" fill="url(#sky)"/>
+        <circle cx="380" cy="58" r="26" fill="#fffbe6"/>
+        <g fill="#fff"><circle cx="150" cy="70" r="26"/><circle cx="180" cy="62" r="32"/><circle cx="212" cy="72" r="24"/><circle cx="300" cy="100" r="20"/><circle cx="324" cy="92" r="26"/><circle cx="350" cy="102" r="18"/></g>
+        <path d="M150 74h62l-20 112h-62z" fill="#5f4a9c" opacity=".14"/>
+        <rect x="128" y="186" width="96" height="14" rx="6" fill="#5f4a9c"/>
+        <rect x="292" y="168" width="70" height="12" rx="6" fill="#8272bd"/>
+        <rect x="0" y="222" width="480" height="38" fill="#fffdf0"/>
+        <g transform="translate(176 186)"><ellipse cx="0" cy="-16" rx="18" ry="10.5" fill="#d9772f"/><circle cx="15" cy="-30" r="11.5" fill="#d9772f"/><path d="M7-37l1-12 7 10zM14-39l6-10 3 13z" fill="#b85c24"/><ellipse cx="20" cy="-26" rx="8" ry="6" fill="#fff0d8"/><circle cx="18" cy="-31.5" r="2" fill="#2b1a2e"/><path d="M6-23q5 6 12 4" stroke="#2b6f8f" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M-11-8v-3M12-8v-3" stroke="#b85c24" stroke-width="6" stroke-linecap="round"/></g>
+      </svg>
+      <div class="text"><h2>雲影</h2><p>沒有路,只有雲的影子。推動太陽,帶小柴回家。</p><span class="go">開始玩</span></div>
+    </a>
+    <a href="brick-tank/">
+      <svg class="art" viewBox="0 0 480 260" role="img" aria-label="綠色戰車射擊有眼睛的磚塊">
+        <rect width="480" height="260" fill="#2a413b"/>
+        <g fill="#304a43"><rect x="0" y="0" width="60" height="65"/><rect x="120" y="0" width="60" height="65"/><rect x="240" y="0" width="60" height="65"/><rect x="360" y="0" width="60" height="65"/><rect x="60" y="65" width="60" height="65"/><rect x="180" y="65" width="60" height="65"/><rect x="300" y="65" width="60" height="65"/><rect x="420" y="65" width="60" height="65"/><rect x="0" y="130" width="60" height="65"/><rect x="120" y="130" width="60" height="65"/><rect x="240" y="130" width="60" height="65"/><rect x="360" y="130" width="60" height="65"/></g>
+        <g id="b"><rect x="-28" y="-15" width="56" height="30" rx="5" fill="#d9643a"/><circle cx="-9" cy="-4" r="7" fill="#fffaf0"/><circle cx="9" cy="-4" r="7" fill="#fffaf0"/><circle cx="-8" cy="-1" r="3" fill="#1d1512"/><circle cx="10" cy="-1" r="3" fill="#1d1512"/></g>
+        <use href="#b" x="80" y="40"/><use href="#b" x="150" y="40"/><use href="#b" x="290" y="40"/><use href="#b" x="360" y="40"/><use href="#b" x="115" y="80"/><use href="#b" x="325" y="80"/>
+        <g transform="translate(220 40)"><rect x="-28" y="-15" width="56" height="30" rx="5" fill="#e8394a"/><path d="M-26-15l-3-12 14 12zM26-15l3-12-14 12z" fill="#f4ecd8"/><circle cx="-9" cy="-4" r="7" fill="#fffaf0"/><circle cx="9" cy="-4" r="7" fill="#fffaf0"/><circle cx="-8" cy="-1" r="3" fill="#1d1512"/><circle cx="10" cy="-1" r="3" fill="#1d1512"/></g>
+        <g fill="#fff3c4"><circle cx="232" cy="190" r="5"/><circle cx="246" cy="160" r="5"/><circle cx="262" cy="128" r="5"/><circle cx="198" cy="150" r="5"/><circle cx="178" cy="118" r="5"/><circle cx="300" cy="110" r="5"/></g>
+        <g transform="translate(240 222)"><rect x="-26" y="-22" width="12" height="44" rx="4" fill="#33402a"/><rect x="14" y="-22" width="12" height="44" rx="4" fill="#33402a"/><rect x="-18" y="-17" width="36" height="34" rx="6" fill="#8fc15a"/><rect x="-5" y="-44" width="10" height="34" rx="3" fill="#dfe8c4"/><circle r="11" fill="#5d8a36"/></g>
+        <rect x="0" y="252" width="480" height="8" fill="#b8472c"/>
+      </svg>
+      <div class="text"><h2>磚塊戰車</h2><p>守住防線,看你能撐幾波。打倒魔王收集卡片,回家建設變強。</p><span class="go">開始玩</span></div>
+    </a>
+  </div>
+</main>
+</body>
+</html>
