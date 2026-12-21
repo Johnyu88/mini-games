@@ -52,6 +52,8 @@
   .cards .lv { position:absolute; right:12px; top:12px; }
   .cards svg { width:48px; height:48px; margin-bottom:6px; }
   .cards .row { width:100%; margin-top:auto; padding-top:8px; }
+  #skip { position:fixed; right:max(14px, env(safe-area-inset-right)); top:max(14px, env(safe-area-inset-top)); width:56px; height:56px; border-radius:50%; border:2px solid var(--line); background:rgba(33,53,49,.85); font-size:24px; }
+  #skip[hidden] { display:none; }
   #skills { position:fixed; display:flex; gap:10px; }
   #skills[hidden] { display:none; }
   #skills button { min-width:84px; height:60px; border:2px solid var(--gold); border-radius:12px; background:var(--panel); color:var(--gold); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2px 8px; touch-action:none; }
@@ -62,6 +64,11 @@
   .set span { width:44px; color:var(--dim); }
   .set button { flex:1; min-height:44px; border:2px solid var(--line); border-radius:8px; background:transparent; }
   .set .on { border-color:var(--gold); color:var(--gold); font-weight:800; }
+  .story p { margin:0 0 10px; }
+  .story b { display:inline-block; min-width:44px; margin-right:8px; color:var(--gold); }
+  .tech { display:grid; gap:2px; margin:14px 0 4px; padding:12px 14px; border:2px solid #9be4fa; border-radius:10px; background:var(--panel); }
+  .tech b { color:#9be4fa; font-size:18px; }
+  .tech small { color:var(--dim); }
   .locked { border-style:dashed; background:transparent; }
   .plots { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; }
   .plot { min-height:104px; padding:8px 4px; border:2px dashed var(--line); border-radius:10px; background:transparent; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:2px; }
@@ -93,6 +100,7 @@
 <canvas id="game" tabindex="-1" aria-label="磚塊戰車戰場"></canvas>
 <button id="pause" aria-label="暫停" hidden>II</button>
 <div id="skills" hidden></div>
+<button id="skip" aria-label="跳過動畫" hidden>⏭</button>
 <main id="ui"></main>
 <script src="config.js"></script>
 <script src="game.js"></script>

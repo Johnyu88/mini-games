@@ -7,8 +7,11 @@ const FW = 720, FH = 1100, HUD = 90, STEP = 1 / 60;
 const BW = 84, BH = 46, CELL_X = 96, CELL_Y = 58;
 const FONT = '"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
 const SLOTS = { barrel: '砲管', core: '彈芯', body: '車體', skill: '絕招' };
-const COLORS = { normal: '#d9643a', rammer: '#e8394a', turret: '#8d7be0', ice: '#5cc3e6', spread: '#e07fb5', bomber: '#6b7480', mini: '#b8324f', big: '#4a2c5e' };
-const LABELS = { rammer: '衝撞', turret: '砲台', ice: '冰砲', spread: '三向砲', bomber: '炸彈' };
+const COLORS = { shield: '#7d8a96', splitter: '#e0a03a', medic: '#efe9dc', ghost: '#b9a7e8', plate: '#5f6b75', normal: '#d9643a', rammer: '#e8394a', turret: '#8d7be0', ice: '#5cc3e6', spread: '#e07fb5', bomber: '#6b7480', mini: '#b8324f', big: '#4a2c5e' };
+const LABELS = { rammer: '衝撞', turret: '砲台', ice: '冰砲', spread: '三向砲', bomber: '炸彈', shield: '盾牌', splitter: '分裂', medic: '修理', ghost: '幽靈' };
+const TECHS = Object.fromEntries(STORY.filter(s => s.tech).map(s => [s.tech, s])); // 研究所的新兵器
+const phased = k => k.kind === 'ghost' && (k.ph || 0) % (T.ghost_solid + T.ghost_clear) > T.ghost_solid; // 幽靈磚透明中
+function bossName(w) { const n = BOSS_NAMES[(w - 1) % 60 + 1], gen = Math.floor((w - 1) / 60) + 1; return gen > 1 ? `${n} 第 ${gen} 代` : n; }
 const SHOOTERS = ['turret', 'ice', 'spread', 'bomber'];
 const BOOSTS = { attack: '攻擊', speed: '速度', size: '大小' };
 // 陣形:d 是離中線幾格,r 是第幾排
@@ -72,7 +75,7 @@ const paceName = () => save.pace ?? 'normal';
 const haste = () => 1 + T.boost_speed * run.boost.speed;
 const moveSpeed = () => run.st.speed * haste() * (run.slow > 0 ? T.slow_factor : 1);
 const energyNeed = () => T.energy_first + T.energy_more * run.picks;
-const reloadTime = () => T.reload / haste() / (1 + base('recall'));
+const reloadTime = () => T.reload / haste() / (1 + base('recall')) / (run.fever > 0 ? T.fever_rate : 1);
 const smallTough = w => toughness(w) ** T.small_curve;
 const toughness = w => (1 + T.hp_per_wave * (w - 1) + T.hp_late * (w - 1) ** 3) * (1 + T.hp_endless) ** Math.max(0, w - T.endless_from);
 
@@ -107,15 +110,15 @@ function startRun(from) {
   run = { st, x: FW / 2, y: FH - 170, face: -Math.PI / 2, aim: -Math.PI / 2, hp: st.hp, inv: 0, time: 0, hits: 0, slow: 0,
     boost: { attack: 0, speed: 0, size: 0 }, energy: 0, picks: 0, free: T.boost_head_start * Math.floor((from - 1) / 5),
     cool: 0, burst: [], balls: [], bricks: [], bullets: [], bombs: [], drops: [], fx: [], texts: [], trail: [],
-    from, wave: from - 1, cleared: from - 1, waveT: 0, rest: -1, lineup: '', wall: base('wall'), tower: 1, shield: has('shield'), shieldT: 0, attackT: 0, mines: [], newCards: [], cd: {}, clones: [], cloneT: 0, stasis: 0,
+    from, wave: from - 1, cleared: from - 1, waveT: 0, rest: -1, lineup: '', wall: base('wall'), tower: 1, shield: has('shield'), shieldT: 0, attackT: 0, fever: 0, seen: {}, mines: [], newCards: [], cd: {}, clones: [], cloneT: 0, stasis: 0,
     coins: 0, banked: 0, kills: 0, shake: 0, ending: 0, record: save.bestWave };
   input.queued = false;
   spawnWave(); mode = 'play'; show(null);
 }
 
-function addBrick(kind, hx, hy, enter) {
+function addBrick(kind, hx, hy, enter, fixedHp) {
   const boss = kind === 'mini' || kind === 'big', shooter = SHOOTERS.includes(kind);
-  const hp = Math.round(T['hp_' + kind] * (boss ? toughness : smallTough)(run.wave));
+  const hp = fixedHp ?? Math.round(T['hp_' + kind] * (boss ? toughness(run.wave) ** T.boss_curve : smallTough(run.wave)));
   const k = { kind, boss, shooter, w: kind === 'mini' ? 190 : kind === 'big' ? 270 : BW, h: kind === 'mini' ? 106 : kind === 'big' ? 150 : BH,
     hx, hy: hy - enter, x: hx, y: hy - enter, hp, max: hp, enter, state: 'idle', t: 0, flash: 0, age: 0, turn: 0,
     cool: boss ? 1.5 : shooter ? 1 + rng() * T.shoot_every : 0.5 };
@@ -130,28 +133,41 @@ function spawnWave() {
   if (w % 5 === 0) {
     const big = w % 10 === 0, b = addBrick(big ? 'big' : 'mini', FW / 2, big ? 135 : 115, 330);
     b.moves = big ? ['fan', 'bombs', 'ring', 'ice', 'summon'] : pickOne([['fan', 'bombs'], ['ice', 'fan'], ['bombs', 'ring'], ['summon', 'fan']]);
+    for (const side of [-1, 1]) { // 兩側護甲:沒打碎前,本體只吃一點點傷害
+      const p = addBrick('plate', b.hx + side * (b.w / 2 + 30), big ? 135 : 115, 330, Math.max(1, Math.round(b.max * T.plate_share)));
+      Object.assign(p, { plate: true, side, owner: b, w: 56, h: Math.round(b.h * 0.85) });
+    }
+    b.plates = run.bricks.filter(p => p.owner === b);
     for (let i = 0; i < 7; i++) if (i !== 3) addBrick('normal', colX(i), 265, 330);
-    run.lineup = big ? '大魔王' : '小魔王';
-    say(FW / 2, 400, run.lineup + '來了!', '#ff9b7d', 54); sfx(90, 50, 0.9, 'sawtooth', 0.4);
+    run.lineup = bossName(w);
+    say(FW / 2, 400, run.lineup + '來了!', '#ff9b7d', 46); say(FW / 2, 452, '先打碎兩側的護甲', '#f4ecd8', 26); sfx(90, 50, 0.9, 'sawtooth', 0.4);
     return;
   }
   // 陣形和特殊兵種隨機搭配,不會和上一波一樣
   const open = Object.keys(UNLOCK).filter(k => UNLOCK[k] <= w), fresh = open.find(k => UNLOCK[k] === w);
   const names = [...Object.keys(SHAPES), ...(w >= 4 ? Object.keys(PICTURES) : [])], opening = w === run.from;
+  const fiesta = w > 5 && (w - 1) % 5 === 0; // 魔王後面那一波:一大群一碰就碎的磚塊
   let shape, main, name;
-  do { shape = pickOne(names); main = fresh || (open.length ? pickOne(open) : ''); name = (LABELS[main] || '') + shape; } while (name === run.lineup || (opening && shape === save.opening)); // 開場也不會和上一場一樣
-  if (opening) { save.opening = shape; store(); }
+  if (fiesta) { shape = '方陣'; main = fresh || ''; name = '慶功'; } else do { shape = pickOne(names); main = fresh || (open.length ? pickOne(open) : ''); name = (LABELS[main] || '') + shape; } while (name === run.lineup || (opening && shape === save.opening)); // 開場也不會和上一場一樣
+  if (opening && !fiesta) { save.opening = shape; store(); }
   run.lineup = name;
-  const cells = [], want = Math.min(T.bricks_cap, T.bricks_first + T.bricks_per_wave * (w - 1));
+  const cells = [], want = fiesta ? T.fiesta_bricks : Math.min(T.bricks_cap, T.bricks_first + T.bricks_per_wave * (w - 1));
   let rows = 0;
   const pic = PICTURES[shape], flip = rng() < 0.5, shift = !pic && rng() < 0.35 ? 22 : 0; // 隨機左右翻面、隔排錯開
   for (; pic ? rows < pic.length : rows < 6 && cells.length < want; rows++) for (let i = 0; i < 7; i++)
     if (pic ? pic[rows][i] === 'X' : SHAPES[shape](Math.abs(i - 3), rows, i)) cells.push({ i: flip ? 6 - i : i, r: rows, kind: 'normal' });
-  if (main) {
+  if (main && fiesta) pickOne(cells).kind = main; // 慶功波只放一隻新兵器讓你認識
+  else if (main) {
     const second = w >= 8 ? pickOne(open) : main, n = Math.min(2 + Math.floor(w / 5), T.special_cap, cells.length - 3);
     for (let j = 0; j < n; j++) pickOne(cells.filter(q => q.kind === 'normal')).kind = j % 3 === 2 ? second : main;
   }
-  for (const q of cells) addBrick(q.kind, colX(q.i) + (q.r % 2 ? shift : -shift), (q.r + 0.5) * CELL_Y + 20, rows * CELL_Y + 20);
+  for (const k of new Set(cells.map(q => q.kind))) if (TECHS[k] && !run.seen[k]) { // 新兵器第一次出現:說明怎麼打
+    run.seen[k] = true; say(FW / 2, 470, `新兵器:${TECHS[k].techName}`, '#9be4fa', 34); say(FW / 2, 515, TECHS[k].hint, '#f4ecd8', 22);
+  }
+  for (const q of cells) {
+    const k = addBrick(q.kind, colX(q.i) + (q.r % 2 ? shift : -shift), (q.r + 0.5) * CELL_Y + 20, rows * CELL_Y + 20);
+    if (fiesta && q.kind === 'normal') k.hp = k.max = Math.max(1, Math.round(k.max * T.fiesta_hp));
+  }
   say(FW / 2, 400, `第 ${w} 波 ${name}`, '#f4ecd8', 44);
 }
 
@@ -177,7 +193,7 @@ function moveBall(b, dist, onHit) {
     const s = Math.min(6, d);
     for (const k of b.through) if (k.hp <= 0 || !overlaps(b, k, r)) b.through.delete(k);
     for (const k of run.bricks) { // 磚塊自己移動而壓到子彈:推到最近的邊
-      if (k.hp <= 0 || !overlaps(b, k, r) || !strike(b, k, onHit)) continue;
+      if (k.hp <= 0 || phased(k) || !overlaps(b, k, r) || !strike(b, k, onHit)) continue;
       const px = k.w / 2 + r - Math.abs(b.x - k.x), py = k.h / 2 + r - Math.abs(b.y - k.y);
       if (px < py) { const q = Math.sign(b.x - k.x) || 1; b.x += px * q; b.dx = Math.abs(b.dx) * q; }
       else { const q = Math.sign(b.y - k.y) || 1; b.y += py * q; b.dy = Math.abs(b.dy) * q; }
@@ -188,7 +204,7 @@ function moveBall(b, dist, onHit) {
       b[p] += b[v] * s;
       if (b[p] < r || b[p] > max - r) { b[p] = clamp(b[p], r, max - r); b[v] *= -1; b.left--; continue; }
       for (const k of run.bricks) {
-        if (k.hp <= 0 || !overlaps(b, k, r) || !strike(b, k, onHit)) continue;
+        if (k.hp <= 0 || phased(k) || !overlaps(b, k, r) || !strike(b, k, onHit)) continue;
         b[p] = old; b[v] *= -1; b.left--;
         break;
       }
@@ -198,29 +214,37 @@ function moveBall(b, dist, onHit) {
 const ballRadius = b => radius() * (b.iron ? T.iron_size : 1);
 function makeBall(angle, iron = false, from = run) {
   return { iron, ghost: from !== run, x: clamp(from.x + Math.cos(angle) * 22, 8, FW - 8), y: clamp(from.y + Math.sin(angle) * 22, 8, FH - 8),
-    dx: Math.cos(angle), dy: Math.sin(angle), left: T.bounces + run.st.bounces + T.boost_bounces * run.boost.size, pierce: run.st.pierce, through: new Set(), tail: [], age: 0 };
+    dx: Math.cos(angle), dy: Math.sin(angle), left: T.bounces + run.st.bounces + T.boost_bounces * run.boost.size, pierce: run.st.pierce + (run.fever > 0 ? T.fever_pierce : 0), through: new Set(), tail: [], age: 0 };
 }
 function fire() {
-  const n = run.st.shots, fan = run.st.fan * Math.PI / 180;
+  const n = run.st.shots + (run.fever > 0 ? T.fever_shots : 0), fan = run.st.fan * Math.PI / 180;
   run.cool = reloadTime();
   for (let i = 0; i < n; i++) {
-    run.burst.push({ iron: i < base('iron'), t: fan ? 0 : i * T.shot_gap, a: run.aim + (fan ? (i / (n - 1) - 0.5) * fan : 0) });
+    run.burst.push({ iron: i < base('iron'), t: fan ? 0 : i * T.shot_gap / (run.fever > 0 ? T.fever_rate : 1), a: run.aim + (fan ? (i / (n - 1) - 0.5) * fan : 0) });
   }
 }
 
 function hurtBrick(k, dmg) {
   if (k.hp <= 0) return;
+  if (k.boss && k.plates && k.plates.some(p => p.hp > 0)) dmg *= T.armor_ratio; // 護甲還在
   k.hp -= dmg; k.flash = 0.1;
   if (k.hp > 0.001) return;
   k.hp = 0; run.kills++;
+  if (k.plate) { say(k.x, k.y - 40, '護甲碎了!', '#f6c445', 30); sfx(300, 80, 0.3, 'square', 0.3); }
+  if (k.kind === 'splitter' && !k.child) for (const q of [-1, 1]) { // 分裂磚:碎成兩塊小磚
+    const n = addBrick('normal', clamp(k.x + q * 26, BW / 2, FW - BW / 2), k.y, 0, Math.max(1, Math.round(k.max * T.split_share)));
+    Object.assign(n, { child: true, w: Math.round(BW * 0.6), h: Math.round(BH * 0.75), cool: 1 });
+  }
   run.energy += (k.boss ? 6 : k.kind === 'normal' ? 1 : 2) * (1 + base('reactor'));
   burst(k.x, k.y, COLORS[k.kind], k.boss ? 60 : 14); sfx(240, 60, 0.16, 'square', 0.22);
   run.shake = Math.max(run.shake, k.boss ? 22 : 5);
   const drop = (kind, id) => run.drops.push({ kind, id, x: clamp(k.x + (rng() - 0.5) * k.w * 0.8, 20, FW - 20), y: k.y + (rng() - 0.5) * k.h * 0.8, t: 0 });
-  for (let i = 0; i < T['coin_' + k.kind]; i++) drop('coin');
+  for (let i = 0; i < (k.child ? 0 : T['coin_' + k.kind]); i++) drop('coin');
   if (k.boss) {
+    for (const p of k.plates || []) if (p.hp > 0) { p.hp = 0; burst(p.x, p.y, COLORS.plate, 20); }
     for (let i = 0; i < T['heart_' + k.kind]; i++) drop('heart');
-    run.bullets = []; run.bombs = []; say(FW / 2, 400, run.lineup + '倒下了!', '#f6c445', 50); sfx(440, 1320, 0.6, 'triangle', 0.4);
+    run.bullets = []; run.bombs = []; run.fever = T['fever_' + k.kind]; // 狂熱時間:爽一下
+    say(FW / 2, 400, run.lineup + '倒下了!', '#f6c445', 50); say(FW / 2, 456, '狂熱時間!', '#ffe27a', 40); sfx(440, 1320, 0.6, 'triangle', 0.4);
   } else if (rng() < T.heart_chance * (1 + base('clover'))) drop('heart');
   if (k.boss || rng() < T.crate_chance * (1 + base('clover'))) drop('crate', pickOne(GEAR).id);
   const left = missingCards();
@@ -240,6 +264,10 @@ function heal(n) {
   return true;
 }
 function ballHit(b, k) {
+  if (k.kind === 'shield' && b.dy < 0 && b.y > k.y) { // 盾牌磚:從下面打上來會被鐵板擋掉
+    k.flash = 0.05; run.fx.push({ x: b.x, y: k.y + k.h / 2, vx: 0, vy: -60, t: 0.25, color: '#ffffff', s: 6 }); sfx(1800, 1200, 0.05, 'square', 0.12);
+    return;
+  }
   hurtBrick(k, damage() * (b.iron ? T.iron_damage : 1));
   if (b.iron) sfx(200, 90, 0.1, 'square', 0.22); else sfx(520, 380, 0.05, 'triangle', 0.18);
   if (has('frost') && !k.boss && k.hp > 0 && !(k.thaw > 0) && rng() < base('frost')) { k.frozen = T.frost_time; k.thaw = T.frost_time + 1.5; } // 剛解凍不會馬上再凍
@@ -291,7 +319,10 @@ function shoot(k, move) {
   else if (move === 'ice') fan(k, a, 3, 22, 'ice');
   else if (move === 'ring') fan(k, rng() * TAU, 14, 360 / 14, 'spread');
   else if (move === 'bombs') { throwBomb(k, p.x, p.y); throwBomb(k, p.x - 210, p.y + (rng() - 0.5) * 160); throwBomb(k, p.x + 210, p.y + (rng() - 0.5) * 160); }
-  else if (move === 'summon') { if (run.bricks.length < 12) for (const q of [-1, 0, 1]) addBrick(q ? 'normal' : 'rammer', k.hx + q * CELL_X, k.hy + k.h / 2 + 40, 0); }
+  else if (move === 'summon') { // 叫出研究所最新的兵器
+    const tech = ['ghost', 'medic', 'splitter', 'shield'].find(t => UNLOCK[t] <= run.wave) || 'rammer';
+    if (run.bricks.length < 14) for (const q of [-1, 0, 1]) addBrick(q ? 'normal' : tech, clamp(k.hx + q * CELL_X, BW / 2, FW - BW / 2), k.hy + k.h / 2 + 40, 0);
+  }
   else if (k.kind === 'bomber') throwBomb(k, p.x, p.y);
   else fan(k, a, k.kind === 'spread' ? 3 : 1, T.spread_angle, k.kind);
   if (move === 'bombs' || k.kind === 'bomber') sfx(140, 420, 0.3, 'triangle', 0.2);
@@ -305,7 +336,9 @@ const attacking = k => !k.boss && (k.state === 'windup' || k.state === 'dash');
 function stepBoss(k, dt) { // 魔王不前進,在上方左右晃,輪流使出招式
   const rage = k.hp < k.max / 2;
   if (k.enter <= 0) k.age += dt * (rage ? 1.5 : 1);
-  k.hx = FW / 2 + Math.sin(k.age * 0.8) * (FW - k.w) * 0.4; k.x = k.hx; k.y = k.hy;
+  const wide = k.w + ((k.plates || []).some(p => p.hp > 0) ? 132 : 0); // 有護甲時晃得窄一點,才不會出界
+  k.hx = FW / 2 + Math.sin(k.age * 0.8) * (FW - wide) * 0.4; k.x = k.hx; k.y = k.hy;
+  for (const p of k.plates || []) if (p.hp > 0) { p.hx = p.x = k.x + p.side * (k.w / 2 + 30); p.hy = p.y = k.y; }
   if (k.enter > 0 || run.ending) return;
   if (k.state === 'idle' && k.cool <= 0) { k.state = 'windup'; k.t = T.boss_windup; }
   else if (k.state === 'windup' && k.t <= 0) {
@@ -321,10 +354,11 @@ function stepBrick(k, dt, speed) {
   if (iced) k.frozen -= dt;
   else {
     k.cool -= dt; k.t -= dt;
-    if (k.enter > 0) { const m = Math.min(k.enter, 260 * dt); k.enter -= m; k.hy += m; } else if (!k.boss) k.hy += speed * dt;
-    if (k.boss) stepBoss(k, dt); else stepSmall(k, dt);
+    if (k.enter > 0) { const m = Math.min(k.enter, 260 * dt); k.enter -= m; k.hy += m; } else if (!k.boss && !k.plate) k.hy += speed * dt;
+    if (k.kind === 'ghost') k.ph = (k.ph ?? rng() * 3) + dt;
+    if (k.boss) stepBoss(k, dt); else if (!k.plate) stepSmall(k, dt);
   }
-  if (!k.boss && k.state === 'idle' && k.y > FH - k.h / 2) { // 突破防線:圍牆先擋,擋不住才扣血
+  if (!k.boss && !k.plate && k.state === 'idle' && k.y > FH - k.h / 2) { // 突破防線:圍牆先擋,擋不住才扣血
     k.hp = 0; burst(k.x, k.y, '#ff6b4a', 12);
     if (run.ending) return;
     if (run.wall > 0) { run.wall--; say(k.x, k.y - 40, '圍牆擋住了', '#d8cfb8'); sfx(160, 90, 0.2, 'square', 0.25); }
@@ -334,12 +368,17 @@ function stepBrick(k, dt, speed) {
   // 戰車和磚塊互相擋住,碰到會受傷
   const r = T.tank_hit_radius, ox = k.w / 2 + r - Math.abs(run.x - k.x), oy = k.h / 2 + r - Math.abs(run.y - k.y);
   if (ox > 0 && oy > 0) {
-    if (k.state !== 'stun' && !iced) hurtTank(k.state === 'dash' ? '被撞到!' : '碰到磚塊!');
+    if (k.state !== 'stun' && !iced && !phased(k)) hurtTank(k.state === 'dash' ? '被撞到!' : '碰到磚塊!');
     if (ox < oy) run.x += ox * (Math.sign(run.x - k.x) || 1); else run.y += oy * (Math.sign(run.y - k.y) || 1);
     run.x = clamp(run.x, 26, FW - 26); run.y = clamp(run.y, 26, FH - 26);
   }
 }
 function stepSmall(k, dt) {
+  if (k.kind === 'medic' && k.enter <= 0 && (k.healT = (k.healT ?? 1.5) - dt) <= 0) { // 修理磚:幫附近的磚塊補血
+    k.healT = T.medic_every;
+    for (const o of run.bricks) if (o !== k && o.hp > 0 && !o.boss && !o.plate && Math.hypot(o.x - k.x, o.y - k.y) < T.medic_range) o.hp = Math.min(o.max, o.hp + o.max * T.medic_heal);
+    run.fx.push({ ring: true, heal: true, x: k.x, y: k.y, t: 0.3, vx: 0, vy: 0 }); sfx(700, 1100, 0.15, 'sine', 0.1);
+  }
   const dx = run.x - k.x, dy = run.y - k.y, dist = Math.hypot(dx, dy) || 1;
   if (k.state === 'idle') {
     k.x = k.hx; k.y = k.hy;
@@ -397,7 +436,7 @@ function step(dt) {
   R.burst = R.burst.filter(s => s.t > 0);
   for (const id in R.cd) R.cd[id] = Math.max(0, R.cd[id] - dt);
   R.stasis = Math.max(0, R.stasis - dt);
-  R.attackT = Math.max(0, R.attackT - dt);
+  R.attackT = Math.max(0, R.attackT - dt); R.fever = Math.max(0, R.fever - dt);
   if (alive) stepClones(dt);
 
   for (const b of R.balls) {
@@ -457,11 +496,152 @@ function step(dt) {
     if (R.rest < 0) { R.rest = T.wave_rest; waveCleared(); }
     else { R.rest -= dt; if (R.rest <= 0) { R.rest = -1; spawnWave(); } }
   } else if (R.waveT > T.wave_wait && R.wave % 5 && (R.wave + 1) % 5 && Math.min(...R.bricks.map(k => k.hy)) > 380) spawnWave(); // 拖太久,下一波先來;魔王前後不會
+  if (R.story && R.rest > 0 && R.rest < T.wave_rest - 0.8) { const s = R.story; R.story = null; playMovie(s.at, 'resume'); return; }
   if (R.free > 0 || R.energy >= energyNeed()) showBoost();
 }
+// ---- 沒有文字的動畫:磚塊國的反擊 ----
+const ease = u => u < 0 ? 0 : u > 1 ? 1 : u * u * (3 - 2 * u);
+const seg = (u, a, b) => ease((u - a) / (b - a)); // u 在 a 到 b 之間時,從 0 走到 1
+/** One brick character. o: mood happy|calm|scared|angry|proud|sad, crown, cape, goggles, helmet, plate, cracks, bandage, cross, color, alpha, scale. */
+function actor(x, y, o = {}) {
+  c.save(); c.translate(x, y); c.scale(o.scale || 1, o.scale || 1); c.globalAlpha = o.alpha ?? 1;
+  if (o.cape) poly([[-36, -18], [36, -18], [48, 30], [-48, 30]], '#8e1b2e');
+  box(-BW / 2, -BH / 2 + 5, BW, BH, 7, 'rgba(0,0,0,.3)');
+  box(-BW / 2, -BH / 2, BW, BH, 7, o.color || (o.angry ? '#e8394a' : COLORS.normal));
+  lines('rgba(30,12,8,.3)', 3, [[-42, 11], [42, 11]], [[-16, 11], [-16, 23]], [[20, 11], [20, 23]]);
+  if (o.plate) { box(-BW / 2, BH / 2 - 13, BW, 13, 4, '#d5dde3'); for (const q of [-30, 0, 30]) disc(q, BH / 2 - 6.5, 3, '#7d8a96'); }
+  if (o.cross) { box(26, -14, 8, 26, 2, '#3fae5a'); box(17, -5, 26, 8, 2, '#3fae5a'); }
+  for (let i = 0; i < (o.cracks || 0); i++) lines('#2b100a', 3, [[[-38, 38, -4][i], -8], [[-30, 30, 3][i], 2], [[-34, 34, -2][i], 14]]);
+  const m = o.mood || 'calm';
+  for (const q of [-13, 13]) {
+    if (m === 'happy' || m === 'proud') { c.strokeStyle = '#1d1512'; c.lineWidth = 4; c.beginPath(); c.arc(q, -4, 7, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); continue; }
+    if (m === 'sad') { lines('#1d1512', 4, [[q - 7, -6], [q + 7, -4]]); continue; }
+    disc(q, -6, m === 'scared' ? 12 : 10, '#fffaf0'); disc(q + (o.look || 0) * 4, -6, m === 'scared' ? 3 : 4.5, '#1d1512');
+    if (m === 'angry') lines('#2b0710', 4, [[q * 1.9, -19], [q * 0.4, -12]]);
+  }
+  if (m === 'happy' || m === 'proud') { c.strokeStyle = '#1d1512'; c.lineWidth = 3; c.beginPath(); c.arc(0, 6, 8, 0.2, Math.PI - 0.2); c.stroke(); }
+  if (m === 'scared') disc(34, -16, 5, '#9be4fa'); // 冷汗
+  if (o.goggles) { lines('#3b2f2f', 4, [[-42, -10], [42, -10]]); for (const q of [-13, 13]) { disc(q, -8, 12, '#3b2f2f'); disc(q, -8, 8, 'rgba(155,228,250,.7)'); } }
+  if (o.helmet) { c.fillStyle = '#6f7d5a'; c.beginPath(); c.ellipse(0, -BH / 2, 46, 16, 0, Math.PI, 0); c.fill(); }
+  if (o.bandage) { box(-30, -26, 22, 9, 3, '#fffaf0'); lines('#e8394a', 3, [[-23, -26], [-15, -17]]); }
+  if (o.crown) poly([[-20, -20], [-24, -42], [-11, -31], [0, -45], [11, -31], [24, -42], [20, -20]], '#f6c445');
+  c.restore();
+}
+function tankAt(x, y, aim, evil) { // 萬惡的戰車:紅色眼睛
+  c.save(); c.translate(x, y);
+  box(-27, -27, 54, 13, 5, '#33402a'); box(-27, 14, 54, 13, 5, '#33402a'); box(-24, -18, 48, 36, 7, '#8fc15a');
+  c.save(); c.rotate(aim); box(4, -6, 40, 12, 3, '#dfe8c4'); c.restore(); disc(0, 0, 14, '#5d8a36');
+  if (evil) { for (const q of [-7, 7]) { disc(q, -2, 6, '#ff3d3d'); disc(q, -2, 2.5, '#fff0f0'); } lines('#1d1512', 4, [[-14, -12], [-3, -7]], [[14, -12], [3, -7]]); } // 紅眼加怒眉
+  c.restore();
+}
+function shards(x, y, u, color) { // 碎掉的磚塊往外飛
+  for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3, v = 140 + (i * 37) % 90; c.globalAlpha = 1 - u; c.fillStyle = color; c.fillRect(x + Math.cos(a) * v * u - 6, y + Math.sin(a) * v * u + 300 * u * u - 6, 12, 12); }
+  c.globalAlpha = 1;
+}
+function bulb(x, y, u) { // 博士頭上亮起的燈泡
+  if (u <= 0) return; c.save(); c.translate(x, y - 30); c.scale(1.5 * ease(u * 3), 1.5 * ease(u * 3));
+  c.globalAlpha = 0.35; disc(0, 0, 40, '#fff3a0'); c.globalAlpha = 1; disc(0, -4, 18, '#ffe35a'); box(-8, 12, 16, 10, 3, '#9aa6a0');
+  for (let i = 0; i < 8; i++) { const a = i * TAU / 8; lines('#ffe35a', 4, [[Math.cos(a) * 26, Math.sin(a) * 26 - 4], [Math.cos(a) * 36, Math.sin(a) * 36 - 4]]); }
+  c.restore();
+}
+function heart(x, y, s, a) { c.save(); c.globalAlpha = a; c.translate(x, y); c.scale(s, s); disc(-7, -4, 9, '#ff5d6c'); disc(7, -4, 9, '#ff5d6c'); poly([[-15, 0], [15, 0], [0, 16]], '#ff5d6c'); c.restore(); }
+function sparks(x, y, t) { for (let i = 0; i < 7; i++) { const a = i * 0.9 + t * 9, r = 10 + ((t * 120 + i * 13) % 40); disc(x + Math.cos(a) * r, y + Math.sin(a) * r, 3, i % 2 ? '#fff3a0' : '#ff9b4a'); } }
+const H2 = FH + HUD;
+function scene(kind) { // 背景:原野、王宮、研究所、黃昏
+  const bg = { field: ['#2a413b', '#304a43'], palace: ['#5a2a3a', '#6b3446'], lab: ['#1f3d52', '#264a63'], dusk: ['#5a3f6b', '#6d4b7a'] }[kind];
+  c.fillStyle = bg[0]; c.fillRect(0, 0, FW, H2); c.fillStyle = bg[1];
+  for (let y = 0; y < 12; y++) for (let x = y % 2; x < 8; x += 2) c.fillRect(x * 90, y * 100, 90, 100);
+  if (kind === 'palace') { box(FW / 2 - 70, 0, 140, H2, 0, '#9e2236'); for (const x of [70, FW - 70]) box(x - 22, 0, 44, H2, 6, '#c9a46a'); }
+  if (kind === 'lab') { box(60, 760, 600, 26, 6, '#8a6a3a'); for (const [x, col] of [[120, '#5fdc7a'], [180, '#9be4fa'], [600, '#ff9b4a']]) { box(x - 14, 700, 28, 60, 8, 'rgba(255,255,255,.25)'); box(x - 14, 730, 28, 30, 8, col); } }
+  if (kind === 'dusk') { const g2 = c.createLinearGradient(0, 0, 0, H2); g2.addColorStop(0, 'rgba(255,170,110,.5)'); g2.addColorStop(1, 'rgba(90,63,107,0)'); c.fillStyle = g2; c.fillRect(0, 0, FW, H2); disc(FW / 2, 260, 90, 'rgba(255,214,140,.8)'); }
+}
+function blueprint(x, y, u) { // 藍圖:戰車打個大叉
+  box(x - 120, y - 80, 240, 160, 6, '#2f6fa8'); c.save(); c.globalAlpha = 0.7; tankAt(x, y, -Math.PI / 2, false); c.restore();
+  lines('#ffffff', 3, [[x - 110, y - 70], [x + 110, y - 70]]);
+  if (u > 0) { const k = ease(u); lines('#ff4a4a', 10, [[x - 70, y - 60], [x - 70 + 140 * k, y - 60 + 120 * k]]); if (u > 0.5) { const q = ease((u - 0.5) * 2); lines('#ff4a4a', 10, [[x + 70, y - 60], [x + 70 - 140 * q, y - 60 + 120 * q]]); } }
+}
+// 每部動畫是幾個鏡頭:[秒數, (u 進度 0 到 1, t 秒) => 畫面]
+const MOVIES = {
+  0: [
+    [2.6, (u, t) => { scene('field'); for (let i = 0; i < 5; i++) actor(120 + i * 120, 380 + u * 40 + Math.sin(t * 6 + i) * 6, { mood: 'happy' }); }],
+    [3.2, (u, t) => { scene('field'); const ty = 1100 - 300 * seg(u, 0, 0.3); tankAt(FW / 2, ty, -Math.PI / 2 + Math.sin(t * 3) * 0.4, true);
+      for (let i = 0; i < 5; i++) { const die = 0.35 + i * 0.12; if (u < die) actor(120 + i * 120 + (u > 0.3 ? Math.sin(t * 40) * 3 : 0), 420, { mood: u > 0.3 ? 'scared' : 'happy' }); else shards(120 + i * 120, 420, Math.min(1, (u - die) * 4), COLORS.normal); }
+      for (let i = 0; i < 6; i++) { const p = (t * 1.6 + i / 6) % 1; disc(FW / 2 + Math.sin(p * 9 + i) * 300 * p, ty - 40 - p * 600 + Math.abs(Math.sin(p * 7)) * 120, 7, '#fff3c4'); } }],
+    [2.8, (u, t) => { scene('palace'); const stomp = u > 0.45 ? Math.abs(Math.sin(t * 14)) * 10 : 0;
+      actor(FW / 2, 380 - stomp, { crown: true, cape: true, mood: u > 0.4 ? 'angry' : 'calm', angry: u > 0.55, scale: 1.6 });
+      actor(120 + 200 * seg(u, 0, 0.4), 760 + Math.abs(Math.sin(t * 8)) * 8, { mood: 'sad', cracks: 2, bandage: true });
+      if (u > 0.7) { c.save(); c.translate(FW / 2 + 90, 380); lines('#f6c445', 10, [[0, 0], [130 * seg(u, 0.7, 0.85), 0]]); c.restore(); } }],
+    [3.2, (u, t) => { scene('lab'); blueprint(FW / 2, 300, seg(u, 0.35, 0.75)); actor(FW / 2, 620, { goggles: true, mood: u > 0.25 ? 'proud' : 'calm', color: '#e0a03a' }); bulb(FW / 2, 520, u - 0.15);
+      if (u > 0.75) sparks(FW / 2 + 60, 700, t); }],
+    [3.0, (u, t) => { scene('field'); c.globalAlpha = 0.5; tankAt(FW / 2, 140, Math.PI / 2, true); c.globalAlpha = 1;
+      actor(FW / 2, 300, { crown: true, cape: true, mood: 'angry', scale: 1.3 }); for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++)
+        actor(120 + i * 120, 560 + r * 120 - 60 * seg(u, 0, 1) + Math.abs(Math.sin(t * 7 + i + r)) * -8, { helmet: true, mood: 'angry', plate: r === 0 }); }],
+  ],
+  10: [
+    [2.4, (u, t) => { scene('lab'); actor(FW / 2, 420, { mood: u < 0.5 ? 'calm' : 'scared', cracks: u > 0.5 ? 2 : 0 }); disc(FW / 2, 900 - 900 * seg(u, 0, 0.5) + (u > 0.5 ? 600 * seg(u, 0.5, 1) : 0), 9, '#fff3c4'); }],
+    [2.6, (u, t) => { scene('lab'); actor(FW / 2 + 150, 620, { goggles: true, mood: 'proud', color: '#e0a03a' }); bulb(FW / 2 + 150, 520, u); actor(FW / 2 - 60, 420, { mood: 'calm', plate: u > 0.6 }); if (u > 0.3 && u < 0.85) sparks(FW / 2 - 60, 440, t); }],
+    [2.6, (u, t) => { scene('lab'); const hit = 0.45; actor(FW / 2, 420, { mood: u > hit ? 'proud' : 'calm', plate: true, scale: u > hit ? 1 + 0.15 * Math.sin(Math.min(1, (u - hit) * 3) * Math.PI) : 1 });
+      const by = u < hit ? 900 - 430 * seg(u, 0, hit) : 470 + 700 * seg(u, hit, 1); disc(FW / 2 + (u > hit ? 300 * (u - hit) : 0), by, 9, '#fff3c4'); if (u > hit && u < hit + 0.15) sparks(FW / 2, 460, t); }],
+  ],
+  20: [
+    [2.4, (u, t) => { scene('lab'); const hit = 0.5; if (u < hit) actor(FW / 2, 520, { plate: true, mood: 'proud' }); else shards(FW / 2, 520, (u - hit) * 2, COLORS.normal);
+      const p = seg(u, 0, hit); disc(FW / 2 + 260 - 260 * p, 900 - 1300 * p + 1200 * p * p, 9, '#fff3c4'); }],
+    [2.4, (u, t) => { scene('lab'); actor(FW / 2, 620, { goggles: true, mood: 'proud', color: '#e0a03a' }); bulb(FW / 2, 520, u); c.save(); c.translate(FW / 2, 760); c.rotate(Math.sin(t * 10) * 0.2); box(-50, -60, 100, 60, 12, '#8a5a3a'); disc(0, -60, 50, '#c98a5a'); c.restore(); }],
+    [2.8, (u, t) => { scene('lab'); const hit = 0.4; if (u < hit) actor(FW / 2, 420, { color: COLORS.splitter, mood: 'calm' });
+      else { const o = 70 * seg(u, hit, hit + 0.2); actor(FW / 2 - o, 420, { color: COLORS.splitter, mood: 'happy', scale: 0.7 }); actor(FW / 2 + o, 420, { color: COLORS.splitter, mood: 'happy', scale: 0.7 }); }
+      disc(FW / 2, 900 - 480 * seg(u, 0, hit), 9, '#fff3c4'); }],
+  ],
+  30: [
+    [2.4, (u, t) => { scene('field'); for (let i = 0; i < 3; i++) actor(200 + i * 160, 600, { mood: 'sad', cracks: 3 }); actor(-60 + 260 * seg(u, 0.3, 1), 450, { color: COLORS.medic, cross: true, mood: 'calm' }); }],
+    [3.2, (u, t) => { scene('field'); actor(200, 450, { color: COLORS.medic, cross: true, mood: 'proud' }); c.save(); c.translate(260, 450); c.rotate(Math.sin(t * 12) * 0.6); box(0, -6, 60, 12, 4, '#9aa6a0'); c.restore();
+      for (let i = 0; i < 3; i++) { const fix = seg(u, 0.2 + i * 0.2, 0.35 + i * 0.2); actor(200 + i * 160, 600 - 30 * fix, { mood: fix > 0.5 ? 'happy' : 'sad', cracks: fix > 0.5 ? 0 : 3 }); if (fix > 0) heart(200 + i * 160, 540 - 80 * fix, 1, 1 - fix * 0.6); } }],
+  ],
+  40: [
+    [2.4, (u, t) => { scene('lab'); actor(FW / 2, 620, { goggles: true, mood: u > 0.3 ? 'proud' : 'sad', color: '#e0a03a' }); bulb(FW / 2, 520, u - 0.25); c.globalAlpha = 0.4 + 0.4 * Math.sin(t * 9); disc(FW / 2, 300, 120, '#b9a7e8'); c.globalAlpha = 1; }],
+    [3.2, (u, t) => { scene('lab'); const clear = Math.sin(t * 4) > -0.2; actor(FW / 2 + Math.sin(t * 5) * 20, 420, { color: COLORS.ghost, mood: 'happy', alpha: clear ? 0.3 : 0.9 });
+      for (let i = 0; i < 3; i++) { const p = (u * 1.5 + i / 3) % 1; disc(FW / 2, 900 - 900 * p, 9, '#fff3c4'); } }],
+  ],
+  50: [
+    [3.0, (u, t) => { scene('palace'); actor(FW / 2 - 120, 420, { cape: true, mood: 'sad', scale: 1.4, crown: u < 0.3 }); actor(FW / 2 + 140, 440, { goggles: true, mood: u > 0.7 ? 'happy' : 'scared', color: '#e0a03a', crown: u > 0.7 });
+      if (u >= 0.3 && u <= 0.7) { const p = seg(u, 0.3, 0.7); c.save(); c.translate(FW / 2 - 120 + 260 * p, 360 - 120 * Math.sin(p * Math.PI)); poly([[-20, 0], [-24, -22], [-11, -11], [0, -25], [11, -11], [24, -22], [20, 0]], '#f6c445'); c.restore(); } }],
+    [3.2, (u, t) => { scene('field'); const kinds = ['shield', 'splitter', 'medic', 'ghost', 'normal'];
+      for (let r = 0; r < 4; r++) for (let i = 0; i < 5; i++) { const k = kinds[(i + r) % 5]; actor(120 + i * 120, 980 - r * 130 - 500 * seg(u, 0, 1) + Math.abs(Math.sin(t * 7 + i)) * -8,
+        { color: COLORS[k], plate: k === 'shield', cross: k === 'medic', alpha: k === 'ghost' ? 0.6 : 1, mood: 'angry', helmet: true }); } }],
+  ],
+  60: [
+    [3.0, (u, t) => { scene('dusk'); tankAt(FW / 2, 700, -Math.PI / 2 - 0.3 + Math.sin(t) * 0.1, false); for (let i = 0; i < 3; i++) actor(-80 + 220 * seg(u, 0.2 + i * 0.1, 1) + i * 90, 600 - i * 40, { mood: 'calm', look: 1 }); }],
+    [3.6, (u, t) => { scene('dusk'); tankAt(FW / 2, 700, -Math.PI / 2, false); for (let i = 0; i < 3; i++) actor(170 + i * 90 + (i === 1 ? 0 : 0), 600 - i * 40 - Math.abs(Math.sin(t * 6 + i)) * 20, { mood: 'happy' });
+      const p = (t * 0.7) % 1; disc(FW / 2 - 200 * Math.sin(p * Math.PI), 680 - 260 * Math.sin(p * Math.PI), 10, '#fff3c4'); if (u > 0.5) for (let i = 0; i < 4; i++) heart(220 + i * 90, 420 - 60 * ((t + i * 0.3) % 1), 1, 1 - ((t + i * 0.3) % 1)); }],
+  ],
+};
+let movie = null;
+function playMovie(at, then) { // then: 'resume' 回到戰鬥、'home' 回家、'start' 開始第一場
+  movie = { shots: MOVIES[at], at, t: 0, then }; mode = 'movie'; show(null); $('skip').hidden = false; $('skip').focus({ preventScroll: true });
+}
+function endMovie() {
+  if (!movie) return;
+  const then = movie.then; movie = null; $('skip').hidden = true;
+  if (then === 'resume') resume(); else if (then === 'start') startRun(startAt); else showHome();
+}
+function drawMovie(dt) {
+  movie.t += dt;
+  let t = movie.t;
+  for (const [d, f] of movie.shots) {
+    if (t < d) { // 鏡頭拉近,手機上也看得清楚表情和道具
+      c.save(); c.beginPath(); c.rect(0, 0, FW, H2); c.clip(); c.translate(FW / 2, H2 / 2); c.scale(T.movie_zoom, T.movie_zoom); c.translate(-FW / 2, -H2 / 2);
+      f(t / d, movie.t); c.restore(); return;
+    }
+    t -= d;
+  }
+  endMovie();
+}
+function showStory(s) { playMovie(s.at, 'home'); }
+
 function waveCleared() {
   const R = run; R.cleared = R.wave;
   if (R.wave % 5 === 0) save.check = Math.max(save.check, R.wave);
+  const ch = STORY.find(s => s.at === R.wave); // 打倒大魔王:研究所動畫,第一次才播
+  if (ch && (save.story || 0) < ch.at) { save.story = ch.at; R.story = ch; }
   if (has('medic') && (R.wave - R.from + 1) % base('medic') === 0) heal(1);
   bank();
 }
@@ -555,10 +735,10 @@ function drawSkills() { // 冷卻秒數;文字有變才更新
 }
 function showTitle() {
   mode = 'title';
-  show(`<div class="box narrow"><h1>磚塊戰車</h1><p>磚塊活過來了,一波比一波兇。守住家門前的防線,看你能撐幾波。</p>
+  show(`<div class="box narrow"><h1>磚塊戰車</h1><p>你就是那台萬惡的戰車。守住防線,看你能撐幾波,看磚塊國還能發明出什麼。</p>
     <p>子彈會一直反彈,讓整個螢幕都是你的砲彈。</p>
     <p class="dim">${touchy ? '按住任何地方拖曳:戰車跟著手指走<br>會自動瞄準射擊;想自己瞄,用第二根手指拖曳再放開<br>右下按鈕:放絕招<br>手機請拿直的' : 'WASD 或方向鍵:移動<br>滑鼠:瞄準,按住左鍵:發射<br>Q、E:放絕招,P:暫停,M:靜音'}</p>
-    <button class="go" data-act="${save.plays ? 'home' : 'play'}">${save.plays ? '回家' : '開始'}</button></div>`);
+    <button class="go" data-act="${save.plays ? 'home' : 'intro'}">${save.plays ? '回家' : '開始'}</button></div>`);
 }
 const FX = { bounces: v => `彈跳 +${v}`, power: v => `傷害 +${Math.round(v * 100)}%`, zip: v => `子彈快 ${Math.round(v * 100)}%`, clones: v => `${v} 個分身`, time: v => `維持 ${v} 秒`, bolts: v => `劈 ${v} 下`, cd: v => `冷卻 ${v} 秒`,
   shots: v => `彈數 +${v}`, fan: v => `扇形 ${v} 度`, pierce: v => `穿透 ${v} 塊`, blast: v => `爆炸傷害 ${v}`, hp: v => `生命 +${v}`,
@@ -621,6 +801,7 @@ function showHome(focus) {
     ${posts.length > 1 ? `<div class="levels">${shown.map(w => `<button data-act="from" data-id="${w}" class="${w === startAt ? 'on' : ''}">第 ${w} 波<small>${w === 1 ? '從頭開始' : '據點'}</small></button>`).join('')}</div>` : ''}
     <button class="go" data-act="play">出擊:從第 ${startAt} 波開始</button>
     ${settings()}
+    <h2 class="part">磚塊國情報</h2><p class="dim">打倒大魔王,就能看到磚塊國研究所的新動畫。</p><div class="levels">${STORY.filter(s => s.at <= Math.max(save.check, save.story || 0)).map(s => `<button data-act="read" data-id="${s.at}">▶ ${s.at ? `第 ${s.at} 波` : '序章'}<small>${s.at ? (s.techName || '最終') : '磚塊國'}</small></button>`).join('')}</div>
     <h2 class="part">建設位置 ${save.active.length}/${save.slots}</h2><div class="plots">${plots()}</div>
     <h2 class="part">卡冊 ${Object.keys(save.cards).length}/${BASE.length}</h2><p class="dim">蓋好的卡要放在位置上才有效。收起來不會掉等級,隨時能免費換。</p>
     <div class="cards">${[...BASE].sort((a, b) => !!save.cards[b.id] - !!save.cards[a.id]).map(baseCard).join('')}</div>
@@ -650,6 +831,8 @@ function pause() {
 }
 function resume() { mode = 'play'; show(null); }
 const ACTS = {
+  intro: () => { if (save.intro) startRun(startAt); else { save.intro = true; store(); playMovie(0, 'start'); } },
+  read: id => showStory(STORY.find(s => s.at === +id), false),
   auto: id => { save.auto = id === 'yes'; changed('auto', id); },
   move: id => { save.move = id; changed('move', id); },
   pace: id => { save.pace = id; changed('pace', id); },
@@ -699,6 +882,7 @@ $('ui').addEventListener('click', e => {
   if (b && !b.disabled) ACTS[b.dataset.act](b.dataset.id);
 });
 $('pause').addEventListener('click', pause);
+$('skip').addEventListener('click', endMovie);
 $('skills').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); useSkill(+b.dataset.i); } });
 
 // ---- 操作 ----
@@ -730,6 +914,7 @@ function followFinger(dt) { // 戰車立刻跟上手指拖到的位置
 function resetInput() { keys = []; stick = aimer = null; input.held = input.queued = false; readMove(); }
 addEventListener('keydown', e => {
   if (e.code === 'KeyM' && !e.repeat && mode !== 'pause') { save.mute = !save.mute; store(); }
+  if (mode === 'movie' && !e.repeat && ['Escape', 'Enter', 'Space'].includes(e.code)) { e.preventDefault(); endMovie(); return; }
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) { if (mode === 'play') pause(); else if (mode === 'pause') resume(); }
   if (!e.repeat && (e.code === 'KeyQ' || e.code === 'KeyE')) useSkill(e.code === 'KeyQ' ? 0 : 1);
   if (mode === 'boost' && /^[1-4]$/.test(e.key)) pickBoost(boostList()[e.key - 1]);
@@ -811,12 +996,25 @@ function drawBrick(k) {
   const wind = k.state === 'windup', hot = wind && Math.floor(k.t * 12) % 2 === 0;
   const look = Math.atan2(run.y - k.y, run.x - k.x);
   c.save(); c.translate(k.x + (wind && !calm ? Math.sin(k.t * 70) * 3 : 0), k.y);
-  if (k.boss) c.scale(k.w / BW, k.h / BH);
+  if (k.plate) { // 魔王的護甲:鐵板加鉚釘,越破越多裂痕
+    box(-k.w / 2, -k.h / 2 + 5, k.w, k.h, 8, 'rgba(0,0,0,.35)'); box(-k.w / 2, -k.h / 2, k.w, k.h, 8, k.flash > 0 ? '#ffffff' : COLORS.plate);
+    box(-k.w / 2 + 6, -k.h / 2 + 6, k.w - 12, k.h - 12, 5, '#7b8893');
+    for (const y of [-k.h / 2 + 14, k.h / 2 - 14]) for (const x of [-14, 14]) disc(x, y, 4, '#c3ccd3');
+    if (k.hp < k.max * 0.6) lines('#2b3238', 4, [[-10, -k.h / 4], [4, -4], [-6, k.h / 5]]);
+    if (k.hp < k.max * 0.3) lines('#2b3238', 4, [[12, -k.h / 3], [0, 6], [10, k.h / 3]]);
+    c.restore(); return;
+  }
+  if (phased(k)) c.globalAlpha = 0.28; else if (k.kind === 'ghost') c.globalAlpha = 0.85;
+  if (k.boss || k.child) c.scale(k.w / BW, k.h / BH);
   box(-BW / 2, -BH / 2 + 5, BW, BH, 7, 'rgba(0,0,0,.35)');
   if (k.kind === 'big') poly([[-20, -20], [-24, -40], [-11, -29], [0, -43], [11, -29], [24, -40], [20, -20]], '#f6c445'); // 皇冠
   if (k.kind === 'rammer' || k.kind === 'mini') for (const q of [-1, 1]) poly([[q * 38, -20], [q * 41, -38], [q * 18, -20]], '#f4ecd8');
   box(-BW / 2, -BH / 2, BW, BH, 7, k.flash > 0 ? '#fff3dc' : hot ? '#ffd0a8' : COLORS[k.kind]);
   lines('rgba(30,12,8,.3)', 3, [[-42, 11], [42, 11]], [[-16, 11], [-16, 23]], [[20, 11], [20, 23]]); // 磚縫
+  if (k.kind === 'shield') { box(-BW / 2, BH / 2 - 13, BW, 13, 4, '#d5dde3'); for (const x of [-30, 0, 30]) disc(x, BH / 2 - 6.5, 3, '#7d8a96'); } // 底部鐵板
+  if (k.kind === 'splitter') lines('#7a4b12', 3, [[0, -BH / 2], [-6, -10], [5, 0], [-5, 10], [0, BH / 2]]); // 中間的裂縫
+  if (k.kind === 'medic') { box(26, -14, 8, 26, 2, '#3fae5a'); box(17, -5, 26, 8, 2, '#3fae5a'); } // 綠十字
+  if (k.kind === 'ghost') { c.fillStyle = COLORS.ghost; for (const x of [-30, -10, 10, 30]) { c.beginPath(); c.arc(x, BH / 2, 10, 0, Math.PI); c.fill(); } } // 飄動的下擺
   if (k.kind === 'bomber') { box(-15, -38, 30, 18, 4, '#3b424b'); box(-19, -42, 38, 8, 3, '#252b32'); }
   else if (k.shooter) {
     const gun = { turret: '#4a3f86', ice: '#e6fbff', spread: '#8a2f63' }[k.kind];
@@ -836,7 +1034,7 @@ function drawBrick(k) {
   if (k.boss) { box(-15, 8, 30, 10, 3, '#1d0a12'); for (const q of [-12, -4, 4]) poly([[q, 8], [q + 8, 8], [q + 4, 14]], '#fffaf0'); }
   c.restore();
 }
-const ballColor = () => ({ pierce: '#7fe3ef', blast: '#ff9b4a' }[save.equipped.core] || '#fff3c4');
+const ballColor = () => run && run.fever > 0 ? '#ffd23f' : ({ pierce: '#7fe3ef', blast: '#ff9b4a' }[save.equipped.core] || '#fff3c4');
 function drawTank() {
   const R = run, gear = save.equipped;
   if (R.hp <= 0 || (R.inv > 0 && Math.floor(R.inv * 14) % 2)) return;
@@ -924,7 +1122,7 @@ function drawField() {
   }
   for (const f of R.fx) {
     if (f.ring) {
-      c.globalAlpha = f.t / 0.22; c.strokeStyle = '#ff9b4a'; c.lineWidth = 5; c.beginPath();
+      c.globalAlpha = f.t / 0.22; c.strokeStyle = f.heal ? '#5fdc7a' : '#ff9b4a'; c.lineWidth = 5; c.beginPath();
       c.arc(f.x, f.y, T.blast_radius * (1 - f.t / 0.3), 0, TAU); c.stroke();
     } else if (f.bolt) { c.globalAlpha = Math.min(1, f.t * 5); lines('#8fb8ff', 13, f.bolt); lines('#ffffff', 5, f.bolt); }
     else if (f.beam) { c.globalAlpha = f.t / 0.14; lines('#dfffa8', 6, [[f.x, f.y], [f.x2, f.y2]]); }
@@ -932,10 +1130,12 @@ function drawField() {
   }
   for (const t of R.texts) { c.globalAlpha = Math.min(1, t.t * 2); text(t.text, clamp(t.x, 130, FW - 130), t.y, t.size, t.color, 'center'); }
   c.globalAlpha = 1;
+  if (R.fever > 0) { c.globalAlpha = (calm ? 0.12 : 0.1 + 0.08 * Math.sin(R.time * 10)) * Math.min(1, R.fever); c.strokeStyle = '#ffd23f'; c.lineWidth = 40; c.strokeRect(0, 0, FW, FH); c.globalAlpha = 1; }
   const boss = R.bricks.find(k => k.boss);
   if (boss) { // 魔王血條
     box(90, 10, FW - 180, 20, 5, '#12080f'); box(93, 13, (FW - 186) * clamp(boss.hp / boss.max, 0, 1), 14, 4, '#ff5d4a');
-    text(R.lineup, FW / 2, 21, 17, '#ffffff', 'center');
+    const armor = (boss.plates || []).filter(p => p.hp > 0).length;
+    text(R.lineup + (armor ? `(護甲 ${armor})` : ''), FW / 2, 21, 17, '#ffffff', 'center');
   }
 }
 function draw() {
@@ -971,16 +1171,19 @@ function draw() {
 
 // ---- 主迴圈 ----
 const MANUAL = new URLSearchParams(location.search).has('manual'); // ?manual:測試用,由外部推進時間
-let lastT = 0, acc = 0;
+let lastT = 0, acc = 0, frameDt = 0;
 function frame(t) {
   requestAnimationFrame(frame); // 先排下一格,單次錯誤不會讓整個遊戲停住
-  acc = MANUAL ? 0 : acc + Math.min(0.1, (t - lastT) / 1000 || 0);
+  frameDt = Math.min(0.1, (t - lastT) / 1000 || 0);
+  acc = MANUAL ? 0 : acc + frameDt;
   lastT = t;
   while (acc >= STEP) { acc -= STEP; if (mode === 'play') step(STEP * T['pace_' + paceName()]); }
-  draw(); if (mode === 'play') drawSkills();
+  if (mode === 'movie') { c.setTransform(view.r, 0, 0, view.r, 0, 0); c.fillStyle = '#14211f'; c.fillRect(0, 0, innerWidth, innerHeight); c.translate(view.x, view.y); c.scale(view.s, view.s); drawMovie(MANUAL ? 0 : frameDt); }
+  else draw();
+  if (mode === 'play') drawSkills();
 }
 window.game = { // 測試用接口
-  input, autoOn, paceName, startRun, pickBoost, useSkill, boostList, addBrick, step: () => { if (mode === 'play') step(STEP); },
+  resume, showStory, playMovie, endMovie, drawMovieAt: s => { c.setTransform(view.r, 0, 0, view.r, 0, 0); c.translate(view.x, view.y); c.scale(view.s, view.s); movie.t = s; drawMovie(0); }, get movie() { return movie; }, input, autoOn, paceName, startRun, pickBoost, useSkill, boostList, addBrick, step: () => { if (mode === 'play') step(STEP); },
   get run() { return run; }, get mode() { return mode; },
   get save() { return save; }, set save(v) { save = upgradeSave(Object.assign(fresh(), v)); },
 };

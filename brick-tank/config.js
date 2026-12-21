@@ -58,6 +58,19 @@ window.CONFIG = {
   hp_endless: { value: 0.1, min: 0, max: 0.5, step: 0.01 },
   advance_speed: { value: 14, min: 0, max: 80, step: 1 },         // 前進速度
   small_curve: { value: 0.75, min: 0.3, max: 1, step: 0.05 },      // 小怪變硬的程度,越小越慢;魔王不受影響
+  hp_shield: { value: 6, min: 1, max: 30, step: 1 },
+  hp_splitter: { value: 6, min: 1, max: 30, step: 1 },
+  hp_medic: { value: 5, min: 1, max: 30, step: 1 },
+  hp_ghost: { value: 5, min: 1, max: 30, step: 1 },
+  split_share: { value: 0.35, min: 0.1, max: 1, step: 0.05 },     // 分裂磚碎掉後,每塊小磚的血量比例
+  medic_every: { value: 3, min: 0.5, max: 10, step: 0.1 },         // 修理磚幾秒修一次
+  medic_heal: { value: 0.15, min: 0, max: 1, step: 0.05 },         // 每次補回最大血量的比例
+  medic_range: { value: 170, min: 50, max: 400, step: 10 },
+  ghost_solid: { value: 2.2, min: 0.5, max: 6, step: 0.1 },        // 幽靈磚實體幾秒
+  ghost_clear: { value: 1.4, min: 0.3, max: 6, step: 0.1 },        // 透明幾秒(子彈會穿過去)
+  boss_curve: { value: 0.7, min: 0.5, max: 1, step: 0.05 },       // 魔王變硬的程度;越小越不會變成只是血厚
+  plate_share: { value: 0.3, min: 0, max: 1, step: 0.05 },         // 每片護甲的血量是本體的幾成
+  armor_ratio: { value: 0.25, min: 0, max: 1, step: 0.05 },        // 護甲還在時,本體只吃幾成傷害
   hp_normal: { value: 3, min: 1, max: 30, step: 1 },
   hp_rammer: { value: 5, min: 1, max: 30, step: 1 },
   hp_turret: { value: 5, min: 1, max: 30, step: 1 },
@@ -109,6 +122,16 @@ window.CONFIG = {
   bolt_damage: { value: 7, min: 1, max: 50, step: 1 },            // 會跟著磚塊變硬的比例一起提高
   cost_growth: { value: 1.4, min: 1, max: 3, step: 0.05 },        // 4 級以後每級貴多少
 
+  // ---- 打倒魔王後的狂熱時間與慶功波 ----
+  movie_zoom: { value: 1.35, min: 1, max: 2, step: 0.05 },         // 動畫鏡頭放大倍數
+  fever_mini: { value: 6, min: 0, max: 30, step: 0.5 },            // 小魔王倒下後狂熱幾秒
+  fever_big: { value: 10, min: 0, max: 30, step: 0.5 },
+  fever_rate: { value: 4, min: 1, max: 10, step: 0.5 },            // 狂熱時裝填快幾倍
+  fever_shots: { value: 4, min: 0, max: 20, step: 1 },             // 狂熱時每輪多幾發
+  fever_pierce: { value: 2, min: 0, max: 10, step: 1 },
+  fiesta_hp: { value: 0.35, min: 0.05, max: 1, step: 0.05 },       // 魔王後下一波(慶功波)的磚塊血量比例
+  fiesta_bricks: { value: 28, min: 7, max: 35, step: 1 },
+
   // ---- 建設卡的效果 ----
   iron_damage: { value: 2.5, min: 1, max: 10, step: 0.5 },          // 鐵球傷害倍數
   iron_size: { value: 1.7, min: 1, max: 4, step: 0.1 },
@@ -124,6 +147,11 @@ window.CONFIG = {
   heart_big: { value: 3, min: 0, max: 10, step: 1 },
   heart_full_coins: { value: 3, min: 0, max: 20, step: 1 }, // 滿血時愛心換成的金幣
   repair_amount: { value: 2, min: 1, max: 10, step: 1 }, // 能量強化選「修理」補幾格
+  coin_shield: { value: 2, min: 0, max: 10, step: 1 },
+  coin_splitter: { value: 2, min: 0, max: 10, step: 1 },
+  coin_medic: { value: 3, min: 0, max: 10, step: 1 },
+  coin_ghost: { value: 3, min: 0, max: 10, step: 1 },
+  coin_plate: { value: 4, min: 0, max: 20, step: 1 },
   coin_mini: { value: 12, min: 0, max: 100, step: 1 },
   coin_big: { value: 25, min: 0, max: 100, step: 1 },
   wave_coins: { value: 3, min: 0, max: 50, step: 1 }, // 每清一波的獎勵
@@ -201,4 +229,19 @@ window.PICTURES = {
 };
 
 // 特殊磚塊第幾波開始出現;第一次出現的那波一定會看到牠
-window.UNLOCK = { rammer: 2, turret: 3, ice: 4, spread: 6, bomber: 7 };
+window.UNLOCK = { rammer: 2, turret: 3, ice: 4, spread: 6, bomber: 7, shield: 11, splitter: 21, medic: 31, ghost: 41 };
+
+// 魔王的名字:第 1 到 60 波,之後每 60 波再來一輪「第 2 代」
+window.BOSS_NAMES = { 5: '磚塊隊長', 10: '磚塊將軍', 15: '盾兵隊長', 20: '鐵壁將軍', 25: '碎石隊長', 30: '雙生將軍',
+  35: '軍醫隊長', 40: '磚塊大帝', 45: '幽靈隊長', 50: '影武者', 55: '近衛隊長', 60: '磚塊國王' };
+
+// 故事:磚塊國的反擊,全部用沒有文字的動畫演出(game.js 的 MOVIES)。
+// at 0 是序章;其餘在第一次打倒那一波的大魔王後播放。tech 是這一章研究出來的兵器,hint 只在牠第一次上場時顯示
+window.STORY = [
+  { at: 0 }, { at: 10, tech: 'shield', techName: '盾牌磚', hint: '下面有鐵板,從下面打不動,讓子彈反彈從上面打' },
+  { at: 20, tech: 'splitter', techName: '分裂磚', hint: '打碎後會分成兩塊小磚' },
+  { at: 30, tech: 'medic', techName: '修理磚', hint: '會幫旁邊的磚塊補血,先打它' },
+  { at: 40, tech: 'ghost', techName: '幽靈磚', hint: '透明時子彈會穿過去,等它變實體再打' },
+  { at: 50 }, { at: 60 },
+];
+
