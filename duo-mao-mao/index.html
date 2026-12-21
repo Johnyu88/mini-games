@@ -1,0 +1,677 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: 只靠推理就能解、越解越難的盤面，會不會讓人想一直玩下一盤？ -->
+<!-- Date: 2026-12-21 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>躲貓貓</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #efe3cf; overflow: hidden; }
+  body { font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; margin: 0 auto; touch-action: none; -webkit-user-select: none; user-select: none; }
+</style>
+</head>
+<body>
+<!-- back to the mini-games front page: top-left, clear of the game's own buttons -->
+<style>
+  #mg-home { position: fixed; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); z-index: 2147483000;
+             width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: #fff; text-decoration: none;
+             background: rgba(10, 10, 20, .38); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .35); -webkit-tap-highlight-color: transparent; }
+  #mg-home:hover { background: rgba(10, 10, 20, .6); }
+  #mg-home:focus-visible { outline: 3px solid #f6c445; outline-offset: 2px; }
+  #mg-home svg { width: 22px; height: 22px; }
+</style>
+<a id="mg-home" href="../" aria-label="回到小遊戲首頁" title="回到小遊戲首頁"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h4.5v-5.5h4V20h4.5V9.5"/></svg></a>
+<canvas id="game"></canvas>
+<script src="config.js"></script>
+<script src="puzzle.js"></script>
+<script>
+'use strict';
+// 躲貓貓: cats hide in a coloured grid; find each one by reasoning alone. The boards come from
+// puzzle.js, which proves each one with human techniques before it is shown.
+
+// ---- Built to be checked ----------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
+const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
+const W = 720, H = 1280;        // logical size: a phone held upright
+const PIXEL = false;
+const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",sans-serif';
+const TITLE = '躲貓貓';
+const CONTROLS = ['點一下格子：打叉（沒有貓）→ 貓 → 清掉', '拖曳：一次劃一排叉叉', '卡住了：按「提示」']; // shown on the title screen
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
+const CHEAP = params.get('render') === 'cheap';
+let seed;
+function rng() { // mulberry32; every gameplay random call reads this, never Math.random
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const hashOf = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 13; h = Math.imul(h, 0x27d4eb2f); return (h ^ (h >>> 16)) >>> 0; };
+const events = []; // window.game.events: anything the game wants a run to see
+
+// ---- Screen ---------------------------------------------------------------------------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let view = { s: 1, left: 0, top: 0 };
+function fit() { // fills the window at any size and pixel ratio
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  const r = k * (devicePixelRatio || 1);
+  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+  canvas.style.width = Math.round(W * k) + 'px'; canvas.style.height = Math.round(H * k) + 'px';
+  canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * k) / 2)) + 'px';
+  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = true;
+  view = { s: k };
+}
+addEventListener('resize', fit); fit();
+const toLogical = (e) => { const b = canvas.getBoundingClientRect(); return { x: (e.clientX - b.left) / view.s, y: (e.clientY - b.top) / view.s }; };
+function text(s, x, y, size, c, align = 'center', weight = 600) {
+  ctx.fillStyle = c; ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align;
+  ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+}
+function wrap(s, maxW, size, weight = 500) { // Chinese wraps by character
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  const lines = []; let line = '';
+  for (const ch of s) {
+    if (ch === '\n') { lines.push(line); line = ''; continue; }
+    // a line never starts with closing punctuation: it stays on the line before
+    if (ctx.measureText(line + ch).width > maxW && line && !'，。、；：！？）」』'.includes(ch)) { lines.push(line); line = ch; } else line += ch;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+function para(s, x, y, maxW, size, c, align = 'center', lh = 1.45, weight = 500) {
+  const lines = wrap(s, maxW, size, weight);
+  lines.forEach((l, i) => text(l, x, y + i * size * lh, size, c, align, weight));
+  return lines.length * size * lh;
+}
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+// paper: cream stock with fibres, drawn once
+const paper = document.createElement('canvas');
+(function makePaper() {
+  paper.width = W; paper.height = H; const p = paper.getContext('2d');
+  p.fillStyle = '#f6ecd9'; p.fillRect(0, 0, W, H);
+  let s = 99; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < 2600; i++) { p.fillStyle = `rgba(${120 + r() * 60},${90 + r() * 50},${60 + r() * 30},${0.04 + r() * 0.05})`; p.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2); }
+  p.strokeStyle = 'rgba(140,110,80,.06)'; p.lineWidth = 1;
+  for (let i = 0; i < 140; i++) { const x = r() * W, y = r() * H, a = r() * 6.28, l = 6 + r() * 16; p.beginPath(); p.moveTo(x, y); p.quadraticCurveTo(x + Math.cos(a) * l * 0.6 + 3, y + Math.sin(a) * l * 0.6, x + Math.cos(a) * l, y + Math.sin(a) * l); p.stroke(); }
+})();
+const clearPaper = () => ctx.drawImage(paper, 0, 0);
+
+// ---- Input --------------------------------------------------------------------------------
+const down = new Set(), hit = new Set();
+const pressed = code => hit.has(code); // true for one step after the key goes down
+addEventListener('keydown', e => {
+  startAudio();
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => down.delete(e.code));
+addEventListener('blur', () => down.clear());
+const taps = []; // pointer actions, handled on the step: { type: 'down'|'move'|'up', x, y }
+canvas.addEventListener('pointerdown', (e) => { startAudio(); canvas.setPointerCapture(e.pointerId); taps.push({ type: 'down', ...toLogical(e) }); });
+canvas.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') taps.push({ type: 'move', ...toLogical(e) }); });
+canvas.addEventListener('pointerup', (e) => taps.push({ type: 'up', ...toLogical(e) }));
+canvas.addEventListener('pointercancel', () => taps.push({ type: 'up', x: -1, y: -1 }));
+
+// ---- Audio: started on first input, mute on M or the speaker button ---------------------------
+let audio = null, muted = false;
+try { muted = localStorage.getItem('duo-mao-mao-mute') === '1'; } catch (e) { /* private mode */ }
+function startAudio() {
+  if (!audio) {
+    const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)(); // a check may inject one
+    const out = ac.createGain(); out.gain.value = muted ? 0 : tune.volume;
+    out.connect(ac.destination); audio = { ac, out };
+  }
+  if (audio.ac.state === 'suspended') audio.ac.resume();
+}
+function setMuted(m) { muted = m; if (audio) audio.out.gain.value = m ? 0 : tune.volume; try { localStorage.setItem('duo-mao-mao-mute', m ? '1' : '0'); } catch (e) { /* ok */ } }
+addEventListener('tune', () => setMuted(muted));
+function tone(freq, dur, type = 'triangle', vol = 0.25, at = 0, slideTo = 0) {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime + at, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t); if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  pencil: () => { tone(1500, 0.04, 'square', 0.04); tone(900, 0.05, 'triangle', 0.05, 0.02); },
+  meow: (p = 1) => { // a small meow: up, then a soft fall
+    if (!audio || muted) return;
+    const t = audio.ac.currentTime, o = audio.ac.createOscillator(), f = audio.ac.createBiquadFilter(), g = audio.ac.createGain();
+    o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 1800; f.Q.value = 6;
+    o.frequency.setValueAtTime(520 * p, t); o.frequency.exponentialRampToValueAtTime(860 * p, t + 0.12); o.frequency.exponentialRampToValueAtTime(600 * p, t + 0.34);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    o.connect(f).connect(g).connect(audio.out); o.start(t); o.stop(t + 0.4);
+  },
+  clear: () => tone(500, 0.06, 'sine', 0.08),
+  undo: () => tone(420, 0.09, 'sine', 0.1, 0, 300),
+  bad: () => { tone(200, 0.14, 'square', 0.06); tone(170, 0.16, 'square', 0.05, 0.08); },
+  hint: () => { tone(880, 0.18, 'sine', 0.1); tone(1320, 0.25, 'sine', 0.08, 0.1); },
+  solved: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.5, 'triangle', 0.14, i * 0.09)),
+  button: () => tone(660, 0.05, 'triangle', 0.08),
+};
+
+// ---- Progress, saved on this device --------------------------------------------------------
+const SAVE_KEY = 'duo-mao-mao-save';
+let save = { solved: 0, seen: {}, cats: 0, current: null }; // seen: techniques and rules already taught
+try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* fresh */ }
+if (params.get('fresh') === '1') save = { solved: 0, seen: {}, cats: 0, current: null };
+const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* private mode */ } };
+
+// ---- The climb ----------------------------------------------------------------------------
+// board number (0-based) -> what kind of board: size, cats per line, technique band
+function stageOf(b) {
+  const S = [
+    ['a', 5, 1, 1, 1], ['b', 6, 1, 2, 2], ['c', 7, 1, 3, 3], ['d', 8, 1, 3, 4], ['e', 9, 1, 3, 4],
+    ['f', 8, 2, 1, 4], ['g', 9, 2, 1, 4],
+  ];
+  let at = 0;
+  for (const [id, n, k, minT, maxT] of S) {
+    const len = tune['len_' + id];
+    if (b < at + len) return { n, k, minTier: minT, maxTier: maxT };
+    at += len;
+  }
+  return { n: 10, k: 2, minTier: 1, maxTier: 4 };
+}
+const boardSeed = (b) => hashOf((Number(params.get('seed')) || CONFIG.seed) * 100003, b * 7919 + 17);
+
+// boards are made off the page's thread when the browser allows it, otherwise right here
+const made = new Map(); let worker = null, waiting = new Set();
+// a worker that fails (a page opened from a file, a blocked script) hands its pending boards to the page
+function dropWorker() { worker = null; const ids = [...waiting]; waiting.clear(); ids.forEach(request); }
+try { worker = new Worker('worker.js'); worker.onmessage = (e) => { made.set(e.data.id, e.data.board); waiting.delete(e.data.id); }; worker.onerror = (e) => { e.preventDefault && e.preventDefault(); dropWorker(); }; } catch (e) { worker = null; }
+if (location.protocol === 'file:') worker = null; // browsers refuse workers from files
+function request(b) {
+  if (made.has(b) || waiting.has(b)) return;
+  const st = stageOf(b), job = { id: b, n: st.n, k: st.k, seed: boardSeed(b), minTier: st.minTier, maxTier: st.maxTier, tries: tune.tries, reshapes: tune.reshapes, singleton: b === 0 };
+  waiting.add(b);
+  if (worker) { worker.postMessage(job); return; }
+  setTimeout(() => { // no worker (opened from a file): make it on the page
+    let s = job.seed; const r = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    let board = null;
+    for (let round = 0; round < 8 && !board; round++) board = Puzzle.generate(job.n, job.k, r, job);
+    made.set(b, board); waiting.delete(b);
+  }, 30);
+}
+
+// ---- Look ---------------------------------------------------------------------------------
+const PALETTE = ['#f4b9b0', '#f7d59c', '#f3e690', '#c4e2a8', '#a9dccf', '#a9c9ec', '#cdbdee', '#efb9d6', '#dcc6a8', '#b9c5d3'];
+const INK = '#4a3b30', PENCIL = '#6b6258', RED = '#d6453a';
+function mix(a, b, t) { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const x = p(a), y = p(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',')})`; }
+const DEEP = ['#e0705f', '#e6a43c', '#d9c23a', '#7fb85a', '#46ae99', '#5a93d4', '#9378d6', '#d46aa4', '#b48d5c', '#7d90a8'];
+const COATS = [
+  { name: '橘虎斑', base: '#eb9a4a', dark: '#b8622a', belly: '#fbe2c0', eye: '#5a8a3a' },
+  { name: '小黑', base: '#2f2a2c', dark: '#151213', belly: '#3d3639', eye: '#e8c33a' },
+  { name: '灰白', base: '#9aa1a8', dark: '#6c737b', belly: '#f6f3ee', eye: '#4f86b8' },
+  { name: '三花', base: '#f7f1e6', dark: '#e08a3c', belly: '#f7f1e6', eye: '#7a9a3a', patch: '#3a3234' },
+  { name: '暹羅', base: '#efe0c6', dark: '#6b4a3a', belly: '#f7eddc', eye: '#3f8fd0' },
+];
+const POSES = ['坐著', '縮成麵包', '睡成一圈'];
+
+// a cat, its feet at (x, y), size s (about a cell); pose 0 sit, 1 loaf, 2 curled asleep.
+// pop 0..1 scales it up from its spot; peek > 0 draws only head and paws over an edge
+function drawCat(x, y, s, coatI, pose, t = 0, pop = 1, look = 0) {
+  const C = COATS[coatI % COATS.length];
+  if (pop <= 0) return;
+  const k = pop < 1 ? 1 - Math.pow(1 - pop, 3) * Math.cos(pop * 7) : 1;
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const line = Math.max(1.5, s * 0.035);
+  const outline = () => { ctx.strokeStyle = INK; ctx.lineWidth = line; ctx.stroke(); };
+  const fill = (c) => { ctx.fillStyle = c; ctx.fill(); };
+  const breathe = Math.sin(t * 2.2) * s * 0.012;
+  const pointy = C.name === '暹羅';
+  const head = (hx, hy, hr, asleep) => {
+    // ears
+    for (const q of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(hx + q * hr * 0.92, hy - hr * 0.15); ctx.lineTo(hx + q * hr * 0.78, hy - hr * 1.1); ctx.lineTo(hx + q * hr * 0.22, hy - hr * 0.78); ctx.closePath();
+      fill(pointy ? C.dark : C.base); outline();
+      ctx.beginPath(); ctx.moveTo(hx + q * hr * 0.74, hy - hr * 0.35); ctx.lineTo(hx + q * hr * 0.7, hy - hr * 0.86); ctx.lineTo(hx + q * hr * 0.38, hy - hr * 0.7); ctx.closePath(); fill('#f0a7a0');
+    }
+    ctx.beginPath(); ctx.ellipse(hx, hy, hr, hr * 0.86, 0, 0, Math.PI * 2); fill(C.base);
+    if (C.patch) { ctx.save(); ctx.clip(); ctx.beginPath(); ctx.ellipse(hx - hr * 0.55, hy - hr * 0.45, hr * 0.6, hr * 0.5, 0.4, 0, 7); fill(C.dark); ctx.beginPath(); ctx.ellipse(hx + hr * 0.6, hy - hr * 0.5, hr * 0.45, hr * 0.4, -0.3, 0, 7); fill(C.patch); ctx.restore(); ctx.beginPath(); ctx.ellipse(hx, hy, hr, hr * 0.86, 0, 0, Math.PI * 2); }
+    if (pointy) { ctx.save(); ctx.clip(); ctx.beginPath(); ctx.ellipse(hx, hy + hr * 0.25, hr * 0.55, hr * 0.5, 0, 0, 7); fill(C.dark); ctx.restore(); ctx.beginPath(); ctx.ellipse(hx, hy, hr, hr * 0.86, 0, 0, Math.PI * 2); }
+    if (C.name === '橘虎斑') { ctx.save(); ctx.clip(); ctx.strokeStyle = C.dark; ctx.lineWidth = hr * 0.12; for (const q of [-0.3, 0, 0.3]) { ctx.beginPath(); ctx.moveTo(hx + q * hr, hy - hr); ctx.lineTo(hx + q * hr * 0.8, hy - hr * 0.55); ctx.stroke(); } ctx.restore(); ctx.beginPath(); ctx.ellipse(hx, hy, hr, hr * 0.86, 0, 0, Math.PI * 2); }
+    outline();
+    // face
+    const ex = hr * 0.38, ey = hy - hr * 0.05;
+    if (asleep) {
+      ctx.strokeStyle = pointy || C.name === '小黑' ? '#f2e6d0' : INK; ctx.lineWidth = line;
+      for (const q of [-1, 1]) { ctx.beginPath(); ctx.arc(hx + q * ex, ey, hr * 0.16, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); }
+    } else {
+      for (const q of [-1, 1]) {
+        ctx.beginPath(); ctx.ellipse(hx + q * ex, ey, hr * 0.17, hr * 0.21, 0, 0, 7); fill(C.eye);
+        ctx.beginPath(); ctx.ellipse(hx + q * ex + look * hr * 0.06, ey, hr * 0.06, hr * 0.17, 0, 0, 7); fill('#1d1614');
+        ctx.beginPath(); ctx.ellipse(hx + q * ex - hr * 0.05, ey - hr * 0.08, hr * 0.045, hr * 0.045, 0, 0, 7); fill('#fff');
+      }
+    }
+    ctx.beginPath(); ctx.moveTo(hx - hr * 0.09, hy + hr * 0.22); ctx.lineTo(hx + hr * 0.09, hy + hr * 0.22); ctx.lineTo(hx, hy + hr * 0.32); ctx.closePath(); fill('#e07f86');
+    ctx.strokeStyle = C.name === '小黑' ? '#d8cbb8' : INK; ctx.lineWidth = line * 0.8;
+    ctx.beginPath(); ctx.moveTo(hx, hy + hr * 0.32); ctx.quadraticCurveTo(hx - hr * 0.08, hy + hr * 0.45, hx - hr * 0.2, hy + hr * 0.38); ctx.moveTo(hx, hy + hr * 0.32); ctx.quadraticCurveTo(hx + hr * 0.08, hy + hr * 0.45, hx + hr * 0.2, hy + hr * 0.38); ctx.stroke();
+    ctx.lineWidth = line * 0.55; ctx.strokeStyle = C.name === '小黑' ? 'rgba(240,230,210,.8)' : 'rgba(74,59,48,.7)';
+    for (const q of [-1, 1]) for (const d of [-0.06, 0.08]) { ctx.beginPath(); ctx.moveTo(hx + q * hr * 0.42, hy + hr * (0.3 + d)); ctx.lineTo(hx + q * hr * 1.15, hy + hr * (0.24 + d * 2)); ctx.stroke(); }
+  };
+  if (pose === 0) { // sitting, facing out, tail curled round the feet
+    const bw = s * 0.36, bh = s * 0.42;
+    ctx.beginPath(); ctx.moveTo(bw * 0.5, -s * 0.06); ctx.bezierCurveTo(s * 0.62, -s * 0.05, s * 0.6, -s * 0.36, s * 0.42, -s * 0.42); ctx.lineWidth = s * 0.08; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = s * 0.05; ctx.strokeStyle = pointy ? C.dark : C.base; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-bw * 0.55, 0); ctx.bezierCurveTo(-bw * 0.75, -bh * 0.6, -bw * 0.4, -bh - breathe, 0, -bh - breathe); ctx.bezierCurveTo(bw * 0.4, -bh - breathe, bw * 0.75, -bh * 0.6, bw * 0.55, 0); ctx.closePath(); fill(C.base); outline();
+    ctx.beginPath(); ctx.ellipse(0, -bh * 0.38, bw * 0.3, bh * 0.38, 0, 0, 7); fill(C.belly);
+    if (C.patch) { ctx.save(); ctx.beginPath(); ctx.moveTo(-bw * 0.55, 0); ctx.bezierCurveTo(-bw * 0.75, -bh * 0.6, -bw * 0.4, -bh - breathe, 0, -bh - breathe); ctx.bezierCurveTo(bw * 0.4, -bh - breathe, bw * 0.75, -bh * 0.6, bw * 0.55, 0); ctx.closePath(); ctx.clip(); ctx.beginPath(); ctx.ellipse(-bw * 0.42, -bh * 0.62, bw * 0.3, bh * 0.22, 0.5, 0, 7); fill(C.dark); ctx.restore(); }
+    for (const q of [-1, 1]) { ctx.beginPath(); ctx.ellipse(q * bw * 0.22, -s * 0.03, bw * 0.17, s * 0.045, 0, 0, 7); fill(pointy ? C.dark : C.belly); outline(); }
+    head(0, -bh - s * 0.14 - breathe, s * 0.21, false);
+  } else if (pose === 1) { // loaf: a wide bun, paws tucked, head on top
+    const bw = s * 0.42, bh = s * 0.3;
+    ctx.beginPath(); ctx.moveTo(-bw, -s * 0.02); ctx.bezierCurveTo(-bw * 1.05, -bh * 1.2 - breathe, bw * 1.05, -bh * 1.2 - breathe, bw, -s * 0.02); ctx.closePath(); fill(C.base); outline();
+    if (C.name === '橘虎斑') { ctx.save(); ctx.clip(); ctx.strokeStyle = C.dark; ctx.lineWidth = s * 0.035; for (const q of [-0.5, 0.5]) { ctx.beginPath(); ctx.moveTo(q * bw, -bh); ctx.lineTo(q * bw * 0.9, -bh * 0.4); ctx.stroke(); } ctx.restore(); }
+    if (C.patch) { ctx.beginPath(); ctx.ellipse(bw * 0.45, -bh * 0.55, bw * 0.3, bh * 0.35, 0, 0, 7); fill(C.patch); }
+    ctx.beginPath(); ctx.moveTo(bw * 0.9, -s * 0.04); ctx.quadraticCurveTo(bw * 0.2, s * 0.03, -bw * 0.2, -s * 0.03); ctx.lineWidth = s * 0.06; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = s * 0.035; ctx.strokeStyle = pointy ? C.dark : C.base; ctx.stroke();
+    head(0, -bh * 0.95 - breathe, s * 0.21, false);
+  } else { // curled up asleep: a round of fur, tail over the nose
+    const r0 = s * 0.38;
+    ctx.beginPath(); ctx.ellipse(0, -r0 * 0.62, r0, r0 * 0.66 + breathe, 0, 0, 7); fill(C.base); outline();
+    ctx.save(); ctx.beginPath(); ctx.ellipse(0, -r0 * 0.62, r0, r0 * 0.66 + breathe, 0, 0, 7); ctx.clip();
+    if (C.patch) { ctx.beginPath(); ctx.ellipse(-r0 * 0.4, -r0 * 0.8, r0 * 0.35, r0 * 0.25, 0.3, 0, 7); fill(C.patch); ctx.beginPath(); ctx.ellipse(r0 * 0.45, -r0 * 0.45, r0 * 0.3, r0 * 0.22, 0, 0, 7); fill(C.dark); }
+    if (C.name === '橘虎斑') { ctx.strokeStyle = C.dark; ctx.lineWidth = s * 0.035; for (const a of [-2.3, -1.85, -1.4]) { ctx.beginPath(); ctx.arc(0, -r0 * 0.62, r0 * 0.6, a, a + 0.3); ctx.stroke(); } }
+    ctx.restore();
+    head(-r0 * 0.38, -r0 * 0.55, s * 0.19, true);
+    ctx.beginPath(); ctx.moveTo(r0 * 0.95, -r0 * 0.5); ctx.bezierCurveTo(r0 * 0.9, r0 * 0.12, -r0 * 0.2, r0 * 0.05, -r0 * 0.62, -r0 * 0.28); ctx.lineWidth = s * 0.1; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = s * 0.07; ctx.strokeStyle = pointy ? C.dark : C.base; ctx.stroke();
+    // a little zz
+    const z = (t * 0.6) % 1;
+    ctx.globalAlpha = 1 - z; text('z', r0 * 0.5 + z * s * 0.15, -r0 * 1.45 - z * s * 0.25, Math.round(s * 0.16), INK, 'center', 700); ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+// a pencil cross (no cat here) in a cell
+function drawCross(cx, cy, s, seedN) {
+  const j = (m) => ((hashOf(seedN, m) % 1000) / 1000 - 0.5) * s * 0.06;
+  ctx.strokeStyle = PENCIL; ctx.lineWidth = Math.max(2, s * 0.07); ctx.lineCap = 'round';
+  const a = s * 0.2;
+  ctx.beginPath(); ctx.moveTo(cx - a + j(1), cy - a + j(2)); ctx.quadraticCurveTo(cx + j(3), cy + j(4) - s * 0.02, cx + a + j(5), cy + a + j(6)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx + a + j(7), cy - a + j(8)); ctx.quadraticCurveTo(cx + j(9) + s * 0.02, cy + j(10), cx - a + j(11), cy + a + j(12)); ctx.stroke();
+}
+// an icon for a button, drawn
+function drawIcon(kind, x, y, s, c) {
+  ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = s * 0.11; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (kind === 'undo') { ctx.beginPath(); ctx.arc(x + s * 0.05, y + s * 0.05, s * 0.3, Math.PI * 1.05, Math.PI * 0.55, false); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - s * 0.42, y - s * 0.12); ctx.lineTo(x - s * 0.26, y + s * 0.1); ctx.lineTo(x - s * 0.08, y - s * 0.14); ctx.stroke(); }
+  if (kind === 'restart') { ctx.beginPath(); ctx.arc(x, y, s * 0.3, -Math.PI * 0.4, Math.PI * 1.45); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x + s * 0.06, y - s * 0.44); ctx.lineTo(x + s * 0.12, y - s * 0.26); ctx.lineTo(x - s * 0.06, y - s * 0.2); ctx.stroke(); }
+  if (kind === 'hint') { ctx.beginPath(); ctx.arc(x, y - s * 0.1, s * 0.24, Math.PI * 0.8, Math.PI * 2.2); ctx.quadraticCurveTo(x + s * 0.12, y + s * 0.1, x + s * 0.1, y + s * 0.2); ctx.lineTo(x - s * 0.1, y + s * 0.2); ctx.quadraticCurveTo(x - s * 0.12, y + s * 0.1, x - s * 0.22, y - s * 0.02); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - s * 0.09, y + s * 0.32); ctx.lineTo(x + s * 0.09, y + s * 0.32); ctx.stroke(); }
+  if (kind === 'sound' || kind === 'mute') {
+    ctx.beginPath(); ctx.moveTo(x - s * 0.36, y - s * 0.1); ctx.lineTo(x - s * 0.2, y - s * 0.1); ctx.lineTo(x, y - s * 0.3); ctx.lineTo(x, y + s * 0.3); ctx.lineTo(x - s * 0.2, y + s * 0.1); ctx.lineTo(x - s * 0.36, y + s * 0.1); ctx.closePath(); ctx.fill();
+    if (kind === 'sound') { for (const r of [0.18, 0.32]) { ctx.beginPath(); ctx.arc(x + s * 0.02, y, s * r, -0.8, 0.8); ctx.stroke(); } }
+    else { ctx.beginPath(); ctx.moveTo(x + s * 0.12, y - s * 0.14); ctx.lineTo(x + s * 0.38, y + s * 0.14); ctx.moveTo(x + s * 0.38, y - s * 0.14); ctx.lineTo(x + s * 0.12, y + s * 0.14); ctx.stroke(); }
+  }
+}
+
+// ---- Scenes ---------------------------------------------------------------------------------
+// title, teach (a new technique or rule, before its first board), play, results (the board's solved
+// card, over play), figures (every cat coat and pose, for the outline check)
+let scene, state;
+const BX = 36, BY = 210, BS = 648; // the board's square
+function reset() {
+  seed = Number(params.get('seed')) || CONFIG.seed;
+  state = { t: 0, score: save.solved, gained: '', board: null, B: null, marks: null, undo: [], cursor: 0, hint: null, hintT: 0,
+    msg: '', msgT: 0, solvedAt: -1, wave: null, hints: 0, started: 0, drag: null, teach: null, boardNo: save.solved, wrongFlash: 0, pressBtn: null };
+}
+function boardRect() { const n = state.B ? state.B.n : 5, cs = BS / n; return { n, cs }; }
+const cellAt = (x, y) => { const { n, cs } = boardRect(); const c = Math.floor((x - BX) / cs), r = Math.floor((y - BY) / cs); return r >= 0 && r < n && c >= 0 && c < n ? r * n + c : -1; };
+const BUTTONS = [{ id: 'undo', label: '復原', x: 108 }, { id: 'restart', label: '重來', x: 276 }, { id: 'hint', label: '提示', x: 444 }, { id: 'sound', label: '聲音', x: 612 }];
+const BTN_Y = 1150, BTN_W = 150, BTN_H = 116;
+const buttonAt = (x, y) => BUTTONS.find((b) => Math.abs(x - b.x) < BTN_W / 2 && Math.abs(y - BTN_Y) < BTN_H / 2);
+
+// what the next board needs taught first, if anything
+function teachFor(b, board) {
+  if (board.k === 2 && !save.seen.k2) return { key: 'k2', title: '兩隻貓', body: '從這一盤開始，每一行、每一列、每一塊顏色都要放「兩隻」貓。貓還是不能相鄰，斜的也不行。\n\n同一塊顏色裡的兩隻貓要分開躲，所以一塊顏色如果只剩一小團格子，往往只放得下一隻：先從這裡想。' };
+  if (board.tier >= 2 && !save.seen.t2) return { key: 't2', title: Puzzle.TIERS[2].name, body: Puzzle.TIERS[2].teach };
+  if (board.tier >= 3 && !save.seen.t3) return { key: 't3', title: Puzzle.TIERS[3].name, body: Puzzle.TIERS[3].teach };
+  if (board.tier >= 4 && !save.seen.t4) return { key: 't4', title: Puzzle.TIERS[4].name, body: Puzzle.TIERS[4].teach };
+  return null;
+}
+function beginBoard() {
+  const b = save.solved, board = made.get(b);
+  if (!board) { request(b); return false; }
+  const T = teachFor(b, board);
+  state.board = board; state.B = Puzzle.makeBoard(board.n, board.k, board.region); state.boardNo = b;
+  const n = board.n;
+  state.marks = save.current && save.current.b === b && save.current.marks.length === n * n ? save.current.marks.slice() : new Array(n * n).fill(0);
+  state.undo = []; state.hint = null; state.solvedAt = -1; state.wave = null; state.hints = save.current && save.current.b === b ? save.current.hints || 0 : 0;
+  state.started = state.t; state.cursor = Math.floor(n * n / 2); state.msg = ''; state.drag = null;
+  if (b === 0 && !state.marks.some(Boolean)) say(board.k === 1 ? '每一行、每一列、每一塊顏色都剛好一隻貓。\n貓不能相鄰，斜的也不行。' : '每一行、每一列、每一塊顏色都剛好兩隻貓。', 9);
+  request(b + 1); // the next board is made while this one is played
+  if (T) { state.teach = T; scene = 'teach'; } else scene = 'play';
+  events.push({ type: 'board', b, n: board.n, k: board.k, tier: board.tier });
+  return true;
+}
+function say(s, secs = 5) { state.msg = s; state.msgT = secs; }
+function remember() { save.current = { b: state.boardNo, marks: state.marks, hints: state.hints }; store(); }
+
+// a player's move on one cell: v = the new mark. Grouped moves undo together.
+function setMark(i, v, group) {
+  if (state.marks[i] === v) return;
+  group.push([i, state.marks[i]]); state.marks[i] = v;
+}
+function commit(group, sound) {
+  if (!group.length) return;
+  state.undo.push(group); state.hint = null;
+  sound && sound();
+  remember(); checkSolved();
+}
+function cycle(i) {
+  const g = [], v = state.marks[i];
+  setMark(i, v === 0 ? 1 : v === 1 ? 2 : 0, g);
+  const now = state.marks[i];
+  commit(g, now === 2 ? () => sfx.meow(0.9 + (hashOf(state.boardNo, i) % 30) / 100) : now === 1 ? sfx.pencil : sfx.clear);
+  if (now === 2 && Puzzle.conflicts(state.B, state.marks.map((m) => (m === 2 ? Puzzle.CAT : m === 1 ? Puzzle.EMPTY : 0))).cells.has(i)) { sfx.bad(); state.wrongFlash = 0.6; }
+}
+function undo() {
+  const g = state.undo.pop(); if (!g) return;
+  for (let j = g.length - 1; j >= 0; j--) state.marks[g[j][0]] = g[j][1];
+  state.hint = null; sfx.undo(); remember();
+}
+function restartBoard() {
+  if (!state.marks.some(Boolean)) return;
+  const g = []; state.marks.forEach((v, i) => v && g.push([i, v]));
+  state.marks.fill(0); state.undo.push(g); state.hint = null; sfx.undo(); remember();
+  say('盤面清空了。按「復原」可以拿回剛剛的記號。', 4);
+}
+const playerState = () => state.marks.map((m) => (m === 2 ? Puzzle.CAT : m === 1 ? Puzzle.EMPTY : 0));
+function checkSolved() {
+  const B = state.B, st = playerState();
+  if (!B.units.every((u) => Puzzle.count(st, u.cells, Puzzle.CAT) === B.k)) return;
+  if (Puzzle.conflicts(B, st).cells.size) return;
+  // every row, column and region has its cats and none touch: the one answer (the board was proven unique)
+  state.solvedAt = state.t; state.msg = ''; state.msgT = 0; state.hint = null; const last = state.undo.length ? state.undo[state.undo.length - 1][0][0] : 0;
+  const n = B.n, lr = Math.floor(last / n), lc = last % n;
+  state.wave = state.board.cats.map((i) => ({ i, at: Math.hypot(Math.floor(i / n) - lr, (i % n) - lc) * tune.pop_gap }));
+  const secs = Math.round(state.t - state.started);
+  save.solved++; save.cats += state.board.cats.length; save.current = null; store();
+  state.score = save.solved;
+  state.gained = `第 ${state.boardNo + 1} 盤完成`; state.result = { secs, hints: state.hints, tier: state.board.tier, n, k: B.k };
+  sfx.solved(); setTimeout(() => sfx.meow(1.1), 380);
+  events.push({ type: 'solved', b: state.boardNo, secs });
+  request(save.solved);
+}
+function giveHint() {
+  const B = state.B, sol = new Set(state.board.cats);
+  state.hints++; remember(); sfx.hint();
+  const wrong = state.marks.findIndex((m, i) => (m === 2 && !sol.has(i)) || (m === 1 && sol.has(i)));
+  if (wrong >= 0) { state.hint = { cells: [wrong], units: [], wrong: true }; state.hintT = tune.hint_time; say('閃紅光的這個記號和推理不合，先把它拿掉（點它或按復原），再往下想。', tune.hint_time); return; }
+  const st = playerState(); Puzzle.settle(B, st);
+  const s = Puzzle.nextStep(B, st, 4);
+  if (!s) { say('看起來沒有記號錯，但我也找不到下一步……先試著復原幾步。', 5); return; }
+  state.hint = { cells: [...s.cats, ...s.empties], units: s.units, cat: s.cats.length > 0 }; state.hintT = tune.hint_time;
+  say(`【${Puzzle.TIERS[s.tier].name}】${s.text}`, tune.hint_time);
+}
+function pressButton(id) {
+  sfx.button(); state.pressBtn = { id, t: 0.15 };
+  if (id === 'undo') undo(); else if (id === 'restart') restartBoard(); else if (id === 'hint') giveHint(); else if (id === 'sound') setMuted(!muted);
+}
+
+const scenes = {
+  figures: {
+    update(dt) { state.t += dt; },
+    draw() {
+      clearPaper(); text('躲貓貓的貓咪', W / 2, 90, 40, INK, 'center', 800);
+      COATS.forEach((c, ci) => POSES.forEach((p, pi) => {
+        const x = 130 + pi * 230, y = 260 + ci * 205;
+        drawCat(x, y, 150, ci, pi, state.t);
+        text(`${c.name}・${p}`, x, y + 36, 22, INK);
+      }));
+      drawCross(W / 2 - 190, 1225, 60, 3); text('叉叉：這裡沒有貓（鉛筆記號）', W / 2 + 30, 1225, 22, INK);
+    },
+  },
+  title: {
+    update(dt) {
+      state.t += dt; request(save.solved);
+      let go = pressed('Enter') || pressed('Space');
+      for (const p of taps.splice(0)) if (p.type === 'up' && p.y > 980 && p.y < 1120 && Math.abs(p.x - W / 2) < 230) go = true;
+      if (go) { startAudio(); sfx.button(); if (!beginBoard()) { scene = 'loading'; } }
+    },
+    draw() {
+      clearPaper();
+      // a box with cats peeking over its edge
+      const t = state.t;
+      [[220, 0, 0], [360, 3, 1], [500, 4, 0]].forEach(([x, coat, pose], j) => {
+        const bob = Math.sin(t * 1.6 + j * 1.3) * 10;
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, 520); ctx.clip(); drawCat(x, 600 + bob, 260, coat, pose, t, 1, Math.sin(t + j)); ctx.restore();
+      });
+      ctx.fillStyle = '#c98c5a'; rr(110, 500, 500, 150, 18); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
+      ctx.fillStyle = '#b57a4a'; ctx.fillRect(116, 512, 488, 14);
+      ctx.strokeStyle = 'rgba(74,59,48,.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(360, 530); ctx.lineTo(360, 640); ctx.stroke();
+      text(TITLE, W / 2, 210, 96, INK, 'center', 900);
+      text('靠推理找出每一隻貓', W / 2, 300, 30, '#7a6656', 'center', 600);
+      CONTROLS.forEach((c, i) => text(c, W / 2, 740 + i * 52, 28, '#5d4c40', 'center', 500));
+      const b = save.solved, st = stageOf(b);
+      ctx.fillStyle = '#e8775f'; rr(W / 2 - 220, 990, 440, 120, 24); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
+      text(b ? `繼續：第 ${b + 1} 盤` : '開始第 1 盤', W / 2, 1036, 42, '#fff8ee', 'center', 800);
+      text(`${st.n}×${st.n}・每條 ${st.k} 隻貓`, W / 2, 1082, 24, '#fff0dc', 'center', 600);
+      if (save.solved) text(`已經解了 ${save.solved} 盤，找到 ${save.cats} 隻貓`, W / 2, 1180, 26, '#7a6656');
+    },
+  },
+  loading: { // the next board is still being shaped (big boards take a moment the first time)
+    update(dt) { state.t += dt; taps.length = 0; if (made.has(save.solved)) { if (!made.get(save.solved)) { made.delete(save.solved); waiting.delete(save.solved); request(save.solved); } else beginBoard(); } },
+    draw() {
+      clearPaper(); drawCat(W / 2, 700, 220, 3, 2, state.t);
+      text('貓咪正在找地方躲……', W / 2, 800, 32, INK);
+    },
+  },
+  teach: {
+    update(dt) {
+      state.t += dt; let go = pressed('Enter') || pressed('Space');
+      for (const p of taps.splice(0)) if (p.type === 'up' && p.y > 1000 && p.y < 1130) go = true;
+      if (go) { save.seen[state.teach.key] = true; store(); sfx.button(); scene = 'play'; state.started = state.t; }
+    },
+    draw() {
+      scenes.play.draw();
+      ctx.fillStyle = 'rgba(74,59,48,.45)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fbf3e4'; rr(50, 250, W - 100, 900, 28); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
+      text('新的推理', W / 2, 320, 28, '#b0634a', 'center', 700);
+      text(state.teach.title, W / 2, 385, 56, INK, 'center', 900);
+      drawCat(W / 2, 640, 190, 2, 0, state.t, 1, Math.sin(state.t));
+      para(state.teach.body, W / 2, 700, W - 180, 30, '#4a3b30', 'center', 1.5);
+      ctx.fillStyle = '#e8775f'; rr(W / 2 - 170, 1010, 340, 110, 22); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
+      text('試試看', W / 2, 1066, 40, '#fff8ee', 'center', 800);
+    },
+  },
+  play: {
+    update(dt) {
+      state.t += dt;
+      if (state.pressBtn) { state.pressBtn.t -= dt; if (state.pressBtn.t <= 0) state.pressBtn = null; }
+      if (state.msgT > 0) state.msgT -= dt;
+      if (state.hintT > 0) { state.hintT -= dt; if (state.hintT <= 0) state.hint = null; }
+      if (state.wrongFlash > 0) state.wrongFlash -= dt;
+      if (state.solvedAt >= 0) { if (state.t - state.solvedAt > 1.4) scene = 'results'; taps.length = 0; return; }
+      const n = state.B.n;
+      // keys: arrows move the pencil, Space cycles, X marks no-cat, Z undo, H hint
+      if (pressed('ArrowLeft')) state.cursor = Math.floor(state.cursor / n) * n + Math.max(0, state.cursor % n - 1);
+      if (pressed('ArrowRight')) state.cursor = Math.floor(state.cursor / n) * n + Math.min(n - 1, state.cursor % n + 1);
+      if (pressed('ArrowUp')) state.cursor = Math.max(0, state.cursor - n);
+      if (pressed('ArrowDown')) state.cursor = Math.min(n * n - 1, state.cursor + n);
+      if (pressed('Space') || pressed('Enter')) cycle(state.cursor);
+      if (pressed('KeyX')) { const g = []; setMark(state.cursor, state.marks[state.cursor] === 1 ? 0 : 1, g); commit(g, sfx.pencil); }
+      if (pressed('KeyZ')) undo();
+      if (pressed('KeyH')) giveHint();
+      // touch: a tap cycles a cell; a drag across cells marks a no-cat cross on each open one it crosses
+      for (const p of taps.splice(0)) {
+        if (p.type === 'down') {
+          const i = cellAt(p.x, p.y), b = buttonAt(p.x, p.y);
+          if (i >= 0) state.drag = { start: i, last: i, moved: false, group: [] };
+          else if (b) pressButton(b.id);
+        } else if (p.type === 'move' && state.drag) {
+          const i = cellAt(p.x, p.y);
+          if (i >= 0 && i !== state.drag.last && tune.drag_mark) {
+            if (!state.drag.moved) { state.drag.moved = true; if (state.marks[state.drag.start] === 0) setMark(state.drag.start, 1, state.drag.group); }
+            if (state.marks[i] === 0) { setMark(i, 1, state.drag.group); sfx.pencil(); }
+            state.drag.last = i;
+          }
+        } else if (p.type === 'up' && state.drag) {
+          const d = state.drag; state.drag = null;
+          if (d.moved) commit(d.group); else { state.cursor = d.start; cycle(d.start); }
+        }
+      }
+    },
+    draw() {
+      clearPaper();
+      const B = state.B, board = state.board, t = state.t;
+      if (!B) return;
+      const n = B.n, cs = BS / n, st = playerState(), bad = Puzzle.conflicts(B, st);
+      const solvedK = state.solvedAt >= 0 ? Math.min(1, (t - state.solvedAt) / 0.8) : 0;
+      // header
+      text(`第 ${state.boardNo + 1} 盤`, W / 2, 70, 44, INK, 'center', 900);
+      const st2 = stageOf(state.boardNo);
+      text(`${n}×${n}・每一行、每一列、每塊顏色 ${B.k} 隻貓`, W / 2, 124, 24, '#7a6656', 'center', 600);
+      // progress dots for the cats found in this board
+      const found = st.filter((v) => v === Puzzle.CAT).length, total = n * B.k;
+      text(`找到 ${Math.min(found, total)} / ${total} 隻`, W / 2, 168, 24, found > total ? RED : '#7a6656', 'center', 700);
+      // regions
+      ctx.save(); ctx.translate(BX, BY);
+      ctx.fillStyle = INK; rr(-8, -8, BS + 16, BS + 16, 14); ctx.fill();
+      for (let i = 0; i < n * n; i++) {
+        const r = Math.floor(i / n), c = i % n, g = board.region[i];
+        ctx.fillStyle = solvedK ? mix(PALETTE[g % 10], DEEP[g % 10], solvedK * tune.deepen) : PALETTE[g % 10];
+        ctx.fillRect(c * cs, r * cs, cs + 0.5, cs + 0.5);
+      }
+      // grey wash where a placed cat already rules a cell out
+      // (a pencil dot too: a wash alone can read as another region's shade)
+      for (let i = 0; i < n * n; i++) if (Puzzle.blockedBy(B, st, i)) {
+        const x0 = (i % n) * cs, y0 = Math.floor(i / n) * cs;
+        ctx.fillStyle = `rgba(90,78,66,${tune.blocked_wash})`; ctx.fillRect(x0, y0, cs, cs);
+        ctx.fillStyle = 'rgba(90,78,66,.55)'; ctx.beginPath(); ctx.ellipse(x0 + cs / 2, y0 + cs / 2, cs * 0.06, cs * 0.05, 0.4, 0, 7); ctx.fill();
+      }
+      // thin grid, then thick hand-drawn region borders
+      ctx.strokeStyle = 'rgba(74,59,48,.22)'; ctx.lineWidth = 1.5;
+      for (let j = 1; j < n; j++) { ctx.beginPath(); ctx.moveTo(j * cs, 0); ctx.lineTo(j * cs, BS); ctx.moveTo(0, j * cs); ctx.lineTo(BS, j * cs); ctx.stroke(); }
+      ctx.strokeStyle = INK; ctx.lineWidth = Math.max(3, cs * 0.075); ctx.lineCap = 'round';
+      const wob = (a, b) => ((hashOf(a * 31 + b, state.boardNo) % 100) / 100 - 0.5) * cs * 0.05;
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const i = r * n + c;
+        if (c < n - 1 && board.region[i] !== board.region[i + 1]) { ctx.beginPath(); ctx.moveTo((c + 1) * cs + wob(i, 1), r * cs); ctx.lineTo((c + 1) * cs + wob(i, 2), (r + 1) * cs); ctx.stroke(); }
+        if (r < n - 1 && board.region[i] !== board.region[i + n]) { ctx.beginPath(); ctx.moveTo(c * cs, (r + 1) * cs + wob(i, 3)); ctx.lineTo((c + 1) * cs, (r + 1) * cs + wob(i, 4)); ctx.stroke(); }
+      }
+      // a hint: its units outlined softly, its cells glowing
+      if (state.hint) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+        for (const u of state.hint.units) {
+          ctx.fillStyle = `rgba(255,255,255,${0.25 + pulse * 0.15})`;
+          for (const i of u.cells) ctx.fillRect((i % n) * cs, Math.floor(i / n) * cs, cs, cs);
+        }
+        for (const i of state.hint.cells) {
+          ctx.strokeStyle = state.hint.wrong ? `rgba(214,69,58,${0.6 + pulse * 0.4})` : `rgba(255,170,40,${0.6 + pulse * 0.4})`; ctx.lineWidth = cs * 0.1;
+          rr((i % n) * cs + cs * 0.08, Math.floor(i / n) * cs + cs * 0.08, cs * 0.84, cs * 0.84, cs * 0.18); ctx.stroke();
+        }
+      }
+      // a unit with no room left, or too many cats: a red outline round it
+      for (const u of bad.units) {
+        ctx.strokeStyle = 'rgba(214,69,58,.75)'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]);
+        for (const i of u.cells) ctx.strokeRect((i % n) * cs + 4, Math.floor(i / n) * cs + 4, cs - 8, cs - 8);
+        ctx.setLineDash([]);
+      }
+      // marks
+      for (let i = 0; i < n * n; i++) {
+        const cx = (i % n) * cs + cs / 2, cy = Math.floor(i / n) * cs + cs / 2, m = state.marks[i];
+        if (m === 1) drawCross(cx, cy, cs, i + state.boardNo * 131);
+        if (m === 2 || (state.wave && state.wave.some((w) => w.i === i))) {
+          const h = hashOf(state.boardNo + 7, i), w = state.wave && state.wave.find((q) => q.i === i);
+          let pop = 1;
+          if (w) pop = Math.max(m === 2 ? 1 : 0, Math.min(1, (t - state.solvedAt - w.at) / tune.pop_time));
+          const jump = w ? Math.max(0, Math.sin(Math.min(1, Math.max(0, (t - state.solvedAt - w.at) / tune.pop_time)) * Math.PI)) * cs * 0.25 : 0;
+          if (bad.cells.has(i)) { ctx.fillStyle = `rgba(214,69,58,${0.3 + (state.wrongFlash > 0 ? 0.3 : 0)})`; rr(cx - cs * 0.46, cy - cs * 0.46, cs * 0.92, cs * 0.92, cs * 0.2); ctx.fill(); }
+          drawCat(cx, cy + cs * 0.4 - jump, cs * 0.92, h % COATS.length, (h >> 4) % 3, t + (h % 10), pop, 0);
+        }
+      }
+      // the keyboard pencil
+      if (!state.drag && state.solvedAt < 0 && (down.size || hit.size || state.cursorShown)) {
+        ctx.strokeStyle = '#2f6fb3'; ctx.lineWidth = 4; ctx.setLineDash([8, 6]);
+        ctx.strokeRect((state.cursor % n) * cs + 3, Math.floor(state.cursor / n) * cs + 3, cs - 6, cs - 6); ctx.setLineDash([]);
+      }
+      ctx.restore();
+      // message
+      if (state.msg && state.msgT > 0) {
+        ctx.globalAlpha = Math.min(1, state.msgT * 2);
+        const lines = wrap(state.msg, W - 120, 28), h = lines.length * 40 + 36;
+        ctx.fillStyle = '#fffaf0'; rr(40, 890, W - 80, h, 18); ctx.fill(); ctx.strokeStyle = 'rgba(74,59,48,.5)'; ctx.lineWidth = 2; ctx.stroke();
+        lines.forEach((l, j) => text(l, W / 2, 890 + 18 + 20 + j * 40, 28, INK, 'center', 500));
+        ctx.globalAlpha = 1;
+      } else if (bad.cells.size) text('紅色的貓違反了規則：同一條線太多貓，或貓碰在一起。', W / 2, 920, 26, RED, 'center', 600);
+      // buttons
+      for (const b of BUTTONS) {
+        const p = state.pressBtn && state.pressBtn.id === b.id ? 4 : 0;
+        ctx.fillStyle = 'rgba(74,59,48,.25)'; rr(b.x - BTN_W / 2, BTN_Y - BTN_H / 2 + 6, BTN_W, BTN_H, 22); ctx.fill();
+        ctx.fillStyle = b.id === 'hint' ? '#fde3a0' : '#fbf3e4'; rr(b.x - BTN_W / 2, BTN_Y - BTN_H / 2 + p, BTN_W, BTN_H, 22); ctx.fill();
+        ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke();
+        drawIcon(b.id === 'sound' && muted ? 'mute' : b.id, b.x, BTN_Y - 18 + p, 56, INK);
+        text(b.id === 'sound' ? (muted ? '靜音' : '聲音') : b.label, b.x, BTN_Y + 34 + p, 26, INK, 'center', 700);
+      }
+      if (state.hints) text(`用了 ${state.hints} 次提示`, W / 2, 1245, 22, '#7a6656');
+    },
+  },
+  results: {
+    update(dt) {
+      state.t += dt; let go = pressed('Enter') || pressed('Space');
+      for (const p of taps.splice(0)) if (p.type === 'up' && p.y > 860 && p.y < 980) go = true;
+      if (go) { sfx.button(); if (!beginBoard()) scene = 'loading'; }
+    },
+    draw() {
+      scenes.play.draw();
+      const R = state.result, a = Math.min(1, (state.t - state.solvedAt - 1.4) / 0.3);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#fbf3e4'; rr(90, 560, W - 180, 450, 28); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
+      text(state.gained, W / 2, 630, 48, INK, 'center', 900);
+      text(`${Math.floor(R.secs / 60)} 分 ${R.secs % 60} 秒・${R.hints ? `用了 ${R.hints} 次提示` : '沒有用提示'}`, W / 2, 700, 28, '#7a6656', 'center', 600);
+      text(R.tier >= 1 ? `用到：${Puzzle.TIERS[R.tier].name}` : '', W / 2, 750, 26, '#7a6656', 'center', 600);
+      const nx = stageOf(save.solved);
+      text(`下一盤：${nx.n}×${nx.n}・每條 ${nx.k} 隻貓`, W / 2, 810, 26, '#b0634a', 'center', 700);
+      ctx.fillStyle = '#e8775f'; rr(W / 2 - 170, 870, 340, 100, 22); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
+      text('下一盤', W / 2, 920, 40, '#fff8ee', 'center', 800);
+      ctx.globalAlpha = 1;
+    },
+  },
+};
+
+// ---- Loop: fixed step, frame time clamped ---------------------------------------------
+function step() {
+  if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
+  if (hit.size) state.cursorShown = true;
+  scenes[scene].update(STEP); hit.clear();
+}
+let last, acc = 0, ALPHA = 1;
+function tick() {
+  const now = clock.now();
+  acc += Math.min(now - last, 0.25); last = now;
+  while (acc >= STEP) { step(); acc -= STEP; }
+  ALPHA = acc / STEP;
+  drawFrame();
+}
+function drawFrame() { scenes[scene].draw(); }
+function frame() { tick(); requestAnimationFrame(frame); }
+function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
+
+// ---- What a check can read and drive (?manual=1 stops the loop; players never see it) ----
+window.game = {
+  get scene() { return scene; },
+  get state() { return state; },
+  press(code) { hit.add(code); },
+  hold(code, on) { on ? down.add(code) : down.delete(code); },
+  get events() { return events; },
+  step(n = 1, draw = true, alpha = 1) {
+    for (let i = 0; i < n; i++) step();
+    if (draw) { ALPHA = alpha; drawFrame(); }
+  },
+  get save() { return save; },
+  get made() { return made; },
+};
+
+reset();
+scene = params.get('scene') || 'title';
+request(save.solved);
+last = clock.now();
+if (params.get('manual') === '1') drawFrame();
+else { requestAnimationFrame(frame); setInterval(timer, 50); }
+</script>
+</body>
+</html>
