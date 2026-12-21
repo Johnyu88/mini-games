@@ -27,7 +27,7 @@
   .go:active { transform: translateY(1px); }
   .go:disabled { opacity: .6; cursor: wait; }
   .go:focus-visible { outline: 3px solid #e2b24c; outline-offset: 3px; }
-  #tag { position: fixed; left: 18px; top: 16px; padding: 8px 16px 8px 14px; font-size: 18px; font-weight: 700; letter-spacing: .12em; z-index: 4;
+  #tag { position: fixed; left: 64px; top: 12px;   /* right of the home button */ padding: 8px 16px 8px 14px; font-size: 18px; font-weight: 700; letter-spacing: .12em; z-index: 4;
          transform-origin: 0 0; transform: rotate(-2deg); display: none; }
   #tag b { color: #a3332b; font-size: 22px; }
   #tag .dots { display: inline-flex; gap: 5px; margin-left: 10px; vertical-align: 2px; }
@@ -51,6 +51,17 @@
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "./" } }</script>
 </head>
 <body>
+<!-- back to the mini-games front page: top-left, clear of every game's own buttons -->
+<style>
+  #mg-home { position: fixed; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); z-index: 2147483000;
+             width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: #fff; text-decoration: none;
+             background: rgba(10, 10, 20, .38); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .35); -webkit-tap-highlight-color: transparent; }
+  #mg-home:hover { background: rgba(10, 10, 20, .6); }
+  #mg-home:focus-visible { outline: 3px solid #f6c445; outline-offset: 2px; }
+  #mg-home svg { width: 22px; height: 22px; }
+</style>
+<a id="mg-home" href="../" aria-label="回到小遊戲首頁" title="回到小遊戲首頁"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h4.5v-5.5h4V20h4.5V9.5"/></svg></a>
+
 <div id="intro" class="card">
   <h1>冬至・點燈</h1>
   <div class="sub">一年裡，夜最長的一天</div>

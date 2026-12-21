@@ -97,6 +97,17 @@
 </style>
 </head>
 <body>
+<!-- back to the mini-games front page: top-left, clear of every game's own buttons -->
+<style>
+  #mg-home { position: fixed; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); z-index: 2147483000;
+             width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: #fff; text-decoration: none;
+             background: rgba(10, 10, 20, .38); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .35); -webkit-tap-highlight-color: transparent; }
+  #mg-home:hover { background: rgba(10, 10, 20, .6); }
+  #mg-home:focus-visible { outline: 3px solid #f6c445; outline-offset: 2px; }
+  #mg-home svg { width: 22px; height: 22px; }
+</style>
+<a id="mg-home" href="../" aria-label="回到小遊戲首頁" title="回到小遊戲首頁"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h4.5v-5.5h4V20h4.5V9.5"/></svg></a>
+
 <canvas id="game" tabindex="-1" aria-label="磚塊戰車戰場"></canvas>
 <button id="pause" aria-label="暫停" hidden>II</button>
 <div id="skills" hidden></div>

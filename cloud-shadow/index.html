@@ -14,6 +14,19 @@ canvas{position:fixed;inset:0;margin:auto;display:block}
 #padS button{width:60px;height:52px;border-radius:26px;font-size:17px}
 #padS.off{visibility:hidden}
 </style></head><body>
+<!-- back to the mini-games front page: top-left, clear of every game's own buttons -->
+<style>
+  #mg-home { position: fixed; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); z-index: 2147483000;
+             width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: #fff; text-decoration: none;
+             background: rgba(10, 10, 20, .38); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .35); -webkit-tap-highlight-color: transparent; }
+  #mg-home:hover { background: rgba(10, 10, 20, .6); }
+  #mg-home:focus-visible { outline: 3px solid #f6c445; outline-offset: 2px; }
+  #mg-home svg { width: 22px; height: 22px; }
+  /* 雲影 draws its drop counter in the canvas's top-left, and a 16:9 screen puts the canvas edge to edge: sit below it */
+  #mg-home { top: max(58px, env(safe-area-inset-top)); }
+</style>
+<a id="mg-home" href="../" aria-label="回到小遊戲首頁" title="回到小遊戲首頁"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h4.5v-5.5h4V20h4.5V9.5"/></svg></a>
+
 <canvas id="c" tabindex="0" aria-label="雲影:平台遊戲"></canvas>
 <div class="pad" id="padL"><button data-k="left" aria-label="向左">◀</button><button data-k="right" aria-label="向右">▶</button></div>
 <div class="pad" id="padS"><button data-k="sunL" aria-label="影子往左">◀影</button><button data-k="sunR" aria-label="影子往右">影▶</button></div>
