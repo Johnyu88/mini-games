@@ -118,8 +118,16 @@ const MISS=['我嘴巴張著等，你還真的送。','這顆比較甜。再來�
 // ---- 聲音
 let ac=null,snd=true,best=0;try{snd=localStorage.getItem('mmc-brick-snd')!=='0';best=+localStorage.getItem('mmc-brick-best')||0}catch(e){}
 const keep=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-function wake(){if(!snd)return;try{ac=ac||new(window.AudioContext||webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}}
-function tone(f,d=.1,v=.1,type='triangle',at=0,f2=0){if(!snd||!ac||demo||ac.state!=='running')return;const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0008,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.02)}
+// iPhone 開靜音模式時，網頁音效預設會被關掉。要先說「我是在播放」，再放一段無聲的音檔（和切不到啵啵同一招）
+let out2=null,hush=null;
+function silence(){const n=4000,a=new DataView(new ArrayBuffer(44+n)),w=(o,t)=>[...t].forEach((q,i)=>a.setUint8(o+i,q.charCodeAt(0)));w(0,'RIFF');a.setUint32(4,36+n,true);w(8,'WAVEfmt ');a.setUint32(16,16,true);a.setUint16(20,1,true);a.setUint16(22,1,true);a.setUint32(24,8000,true);a.setUint32(28,8000,true);a.setUint16(32,1,true);a.setUint16(34,8,true);w(36,'data');a.setUint32(40,n,true);for(let i=0;i<n;i++)a.setUint8(44+i,128);const e=document.createElement('audio');e.setAttribute('playsinline','');e.disableRemotePlayback=true;e.loop=true;e.src=URL.createObjectURL(new Blob([a.buffer],{type:'audio/wav'}));return e}
+function wake(then){if(!snd)return;try{
+ if(navigator.audioSession)navigator.audioSession.type='playback';hush=hush||silence();if(hush.paused)hush.play().catch(()=>{})
+ if(!ac){ac=new(window.AudioContext||webkitAudioContext)();out2=ac.createGain();out2.gain.value=2.2;const k=ac.createDynamicsCompressor();k.threshold.value=-12;out2.connect(k).connect(ac.destination)}
+ if(ac.state==='running')then&&then();else ac.resume().then(()=>then&&then()).catch(()=>{})}catch(e){}}
+function sleep(){if(hush)hush.pause();if(ac)ac.suspend()}
+const hello=()=>[0,2,4].forEach((n,i)=>tone(note(n),.16,.12,'triangle',i*.08));
+function tone(f,d=.1,v=.1,type='triangle',at=0,f2=0){if(!snd||!ac||demo||ac.state!=='running')return;const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0008,t+d);o.connect(g).connect(out2);o.start(t);o.stop(t+d+.02)}
 const SC=[0,2,4,7,9],note=n=>330*2**((SC[n%5]+12*(n/5|0))/12);
 // ---- 狀態
 let H=760,S=1,ox=0,oy=0,dpr=1,demo=true,paused=false,g,T=0,last=0,acc=0,shake=0,big=null,parts=[],pops=[],says=[],fish={x:W/2,dir:1,jump:0,say:'',st:0,full:0},bug={dir:1,sq:0,look:0,blink:3},spr={};
@@ -170,7 +178,7 @@ function on([k,d]){
  else if(k==='crack')tone(190,.09,.14,'square',0,120);
  else if(k==='clank')tone(1250,.07,.05,'square');
  else if(k==='wall')tone(240,.04,.05);
- else if(k==='paddle'){bug.sq=1;tone(165,.11,.17,'sine',0,260)}
+ else if(k==='paddle'){bug.sq=1;tone(260,.11,.17,'triangle',0,390)}
  else if(k==='launch'){big=null;tone(260,.16,.13,'sine',0,620)}
  else if(k==='take'){const n={fat:'吃胖了',tri:'一顆變三顆',slow:'慢慢來',life:'多一顆',pierce:'擋不住',thin:'變瘦了'}[d.k];pops.push({x:g.px,y:g.py-34,t:1.1,s:n});if(d.k==='thin'){tell(pick(THIN));tone(400,.35,.1,'sawtooth',0,120)}else[0,2,4].forEach((q,i)=>tone(note(q+3),.14,.1,'triangle',i*.07))}
  else if(k==='itemlost'){fish.jump=.01;if(d.k!=='thin'&&Math.random()<.5)tell(pick(LOST))}
@@ -236,11 +244,11 @@ addEventListener('pointerup',e=>{if(drag&&drag.id===e.pointerId){drag=null;wake(
 addEventListener('keydown',e=>{if(demo)return;if(e.key==='ArrowLeft')keys=-1;else if(e.key==='ArrowRight')keys=1;else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();wake();paused?pause(false):g.launch()}else if(e.key==='p'||e.key==='Escape')pause(!paused)});
 addEventListener('keyup',e=>{if(e.key==='ArrowLeft'&&keys<0||e.key==='ArrowRight'&&keys>0)keys=0});
 addEventListener('contextmenu',e=>e.preventDefault());addEventListener('resize',size);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!demo&&g.mode!=='over')pause(true)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){sleep();if(!demo&&g.mode!=='over')pause(true)}});
 const lab=()=>$('bSnd').textContent='聲音：'+(snd?'開':'關');lab();
-$('bSnd').onclick=e=>{snd=!snd;keep('mmc-brick-snd',snd?1:0);if(snd)wake();else if(ac)ac.suspend();lab();e.target.blur()};
-$('bPause').onclick=e=>{pause(!paused);e.target.blur()};
-$('bPlay').onclick=()=>{wake();start(false)};$('bCont').onclick=()=>{wake();start(false,g.lv)};$('bAgain').onclick=()=>{wake();start(false)};$('bOut').onclick=$('bHome').onclick=()=>location.href='../';
+$('bSnd').onclick=e=>{snd=!snd;keep('mmc-brick-snd',snd?1:0);if(snd)wake(hello);else sleep();lab();e.target.blur()};
+$('bPause').onclick=e=>{wake();pause(!paused);e.target.blur()};
+$('bPlay').onclick=()=>{start(false);wake(hello)};$('bCont').onclick=()=>{wake();start(false,g.lv)};$('bAgain').onclick=()=>{wake();start(false)};$('bOut').onclick=$('bHome').onclick=()=>location.href='../';
 size();start(true);requestAnimationFrame(frame);
 window.__brick={get g(){return g},start,tick,draw,tell,get demo(){return demo}};
 }
