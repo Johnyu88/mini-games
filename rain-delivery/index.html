@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>慢慢外送</title>
+<meta name="claude:search" content="慢慢外送：手機一根手指就能玩的像素風小遊戲。下雨的停電夜，慢慢蟲提著燈籠、背著熱湯，沿著老街送消夜。按住往前走，放手撐葉子擋水，躲超車小鴨濺的水花、魚噴的水和屋簷倒下來的水。走到哪，店家的招牌就亮到哪。即時光影、水窪倒影、下雨。">
+<meta name="description" content="雨夜、停電、一碗熱湯。按住慢慢走，放手撐葉子擋水。">
+<link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+@font-face{font-family:FP;src:url(pixel.woff2) format("woff2")}@font-face{font-family:FP;src:url(pixel-latin.woff2) format("woff2");unicode-range:U+0020-00FF}
+*{box-sizing:border-box;min-width:0}html,body{height:100%;margin:0}
+body{color-scheme:dark;background:#0b0c1c;color:#fff3d6;font:24px/1.4 FP,"PingFang TC","Microsoft JhengHei",sans-serif;-webkit-font-smoothing:none;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;left:0;top:0;image-rendering:pixelated;display:block}[hidden]{display:none!important}
+button,.btn{font:inherit;color:#2b1218;background:#ffc65c;border:0;box-shadow:0 4px 0 #a8612a;min-height:52px;padding:4px 20px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation}
+button:active,.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #a8612a}button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.alt{background:#39406b;color:#fff3d6;box-shadow:0 4px 0 #1c2145}
+#hud{position:fixed;left:12px;right:12px;top:12px;display:flex;gap:10px;align-items:center;pointer-events:none;text-shadow:2px 2px 0 #0b0c1c}
+#bar{flex:1;max-width:260px;height:18px;border:3px solid #fff3d6;background:#1a1730;box-shadow:0 0 0 3px #0b0c1c}#bar i{display:block;height:100%;width:100%;background:#ff9a3c}#bar.low i{background:#ff4a3c}
+#hud b{font-weight:400;margin-left:auto;white-space:nowrap}
+#phone{position:fixed;left:50%;top:48px;transform:translateX(-50%);background:#dff3c8;color:#1f3320;padding:6px 14px;width:max-content;max-width:94vw;box-shadow:0 4px 0 #6f9a5a;pointer-events:none;line-height:1.3}
+#big{position:fixed;left:0;right:0;top:24%;text-align:center;font-size:36px;line-height:1.25;pointer-events:none;text-shadow:3px 3px 0 #0b0c1c,-3px 3px 0 #0b0c1c,3px -3px 0 #0b0c1c,-3px -3px 0 #0b0c1c}
+.bub{position:fixed;left:0;top:0;background:#fff6e0;color:#2b1a24;padding:4px 10px;max-width:230px;width:max-content;line-height:1.25;pointer-events:none;box-shadow:0 4px 0 #b99a7c}.bub.pop{background:none;box-shadow:none;color:#ffe27a;font-size:36px;text-shadow:3px 3px 0 #0b0c1c,-3px 0 0 #0b0c1c,0 -3px 0 #0b0c1c}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(7vh,24px) 16px max(5vh,20px);text-align:center;background:linear-gradient(#0b0c1ccc,#0b0c1c00 34%,#0b0c1c00 62%,#0b0c1cdd)}
+h1{margin:0;font-weight:400;font-size:clamp(60px,18vw,84px);line-height:1;color:#ffd27a;text-shadow:5px 5px 0 #8a2f2a}#menu p{margin:10px 0 0;text-shadow:2px 2px 0 #0b0c1c}
+.how{display:flex;gap:10px;justify-content:center;margin-bottom:14px}.how div{background:#171a36ee;border:3px solid #fff3d6;padding:8px 12px;flex:1;max-width:190px;line-height:1.25}.how b{display:block;font-weight:400;color:#ffc65c;font-size:36px}
+.row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}#go{font-size:36px;min-height:64px;padding:4px 36px}
+#end{position:fixed;left:50%;bottom:max(16px,3vh);transform:translateX(-50%);width:min(94vw,440px);background:#fff6e0;color:#2b1a24;padding:12px 14px;box-shadow:0 6px 0 #b99a7c;text-align:center}#end p{margin:6px 0}#st{font-size:48px;line-height:1;color:#e0762a}#end small{font-size:24px;color:#7a5a4a;display:block;margin-bottom:8px;line-height:1.25}
+@media(max-height:480px){#menu{padding:14px}h1{font-size:60px}#menu p{margin:4px 0}.how{margin-bottom:8px}.how b{font-size:24px}#go{min-height:48px;font-size:24px}#big{top:16%}#end{bottom:8px;width:min(70vw,520px);padding:10px}#st{font-size:36px}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud" hidden><span>燈</span><div id="bar"><i></i></div><b id="cnt"></b></div>
+<div id="phone" hidden></div><div id="big" hidden></div>
+<section id="menu"><div><h1>慢慢外送</h1><p>下雨、停電、山伯餓了。</p></div>
+<div><div class="how"><div><b>按住</b>慢慢往前走</div><div><b>放手</b>撐葉子擋水</div></div><div class="row"><button id="go">出發</button><a class="btn alt" id="home" href="../" hidden>其他遊戲</a></div></div></section>
+<section id="end" hidden><div id="st"></div><p id="rv"></p><small id="sm"></small><div class="row"><button id="again">再送一單</button></div></section>
+<script src="lines.js"></script><script src="art.js"></script><script src="render.js"></script><script src="audio.js"></script><script src="game.js"></script>
+</body></html>
