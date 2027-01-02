@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>留言版・小遊戲</title>
+<meta name="description" content="哪裡好玩、哪裡想翻桌，寫下來。不用登入。">
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#fbf3e4, #1b1628); --ink: light-dark(#2a2038, #f6eee0); --dim: light-dark(#6e6280, #b8aec8);
+          --card: light-dark(#fff, #262036); --edge: light-dark(#e6d8c2, #3a3150); --gold: #f6c445; --bad: light-dark(#b3261e, #ff9d94); }
+  * { box-sizing: border-box; min-width: 0; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 56px; }
+  a { color: inherit; }
+  nav { display: flex; justify-content: space-between; gap: 12px; }
+  nav a { min-height: 44px; display: inline-flex; align-items: center; font-weight: 700; }
+  h1 { font-size: clamp(30px, 8vw, 42px); line-height: 1.15; margin: 8px 0 4px; }
+  .lead { margin: 0 0 14px; color: var(--dim); }
+  #demo { margin: 0 0 14px; padding: 10px 14px; border: 2px dashed var(--gold); border-radius: 12px; }
+  #tabs { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 16px; padding: 4px 16px 8px; }
+  #tabs a { flex: none; min-height: 44px; display: flex; align-items: center; padding: 0 16px; border-radius: 22px; background: var(--card); border: 2px solid var(--edge); text-decoration: none; }
+  #tabs a[aria-current] { background: var(--gold); border-color: var(--gold); color: #2a1e00; font-weight: 800; }
+  form, .msg { background: var(--card); border: 2px solid var(--edge); border-radius: 16px; padding: 14px 16px; }
+  form { display: grid; gap: 10px; margin-bottom: 20px; }
+  label { font-weight: 700; display: grid; gap: 4px; }
+  input, textarea { font: inherit; color: inherit; background: var(--bg); border: 2px solid var(--edge); border-radius: 10px; padding: 9px 12px; width: 100%; }
+  textarea { min-height: 92px; resize: vertical; }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .small { font-size: 14px; color: var(--dim); margin: 0; }
+  button { font: inherit; font-weight: 800; min-height: 48px; padding: 0 24px; border: 0; border-radius: 12px; background: var(--gold); color: #2a1e00; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: wait; }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  #note { margin: 0; min-height: 1.6em; } #note.bad { color: var(--bad); font-weight: 700; }
+  #list { display: grid; gap: 12px; }
+  .msg p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .who { display: flex; justify-content: space-between; gap: 10px; } .who b { overflow-wrap: anywhere; } .who time { flex: none; color: var(--dim); font-size: 14px; }
+  .reply { margin-top: 10px; padding: 8px 12px; border-left: 4px solid var(--gold); background: var(--bg); border-radius: 0 10px 10px 0; }
+</style>
+</head>
+<body>
+<main>
+  <nav><a id="back" href="../">← 回去玩</a><a href="../">全部遊戲</a></nav>
+  <h1 id="title">留言版</h1>
+  <p class="lead">哪裡好玩、哪裡想翻桌，寫下來。不用登入。</p>
+  <p id="demo" hidden>試玩版：留言只存在你這台裝置，別人看不到。下面的範例留言是假的。</p>
+  <div id="tabs"></div>
+  <p id="closed" hidden>留言版還沒開張，先回去玩吧。</p>
+  <form id="form" hidden>
+    <label>名字（可以不填）<input id="name" maxlength="12" autocomplete="off" placeholder="路過的蟲"></label>
+    <label>留言<textarea id="text" required></textarea></label>
+    <p class="small">大家都看得到，請不要寫真名、電話、住址。不能貼網址。</p>
+    <div class="foot"><span class="small" id="left"></span><button id="send">送出</button></div>
+    <p id="note" role="status"></p>
+  </form>
+  <div id="list"></div>
+</main>
+<script src="config.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id), B = window.BOARD;
+const q = new URLSearchParams(location.search);
+const demo = window.BOARD_DEMO || q.get('board') === 'demo';
+let game = (B.games.find(([id]) => id === q.get('g')) || B.games[0])[0];
+const mem = {}; // localStorage 被瀏覽器擋住時也能用
+const store = {
+  get(k) { try { return localStorage.getItem(k) ?? mem[k] ?? null; } catch { return mem[k] ?? null; } },
+  set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch { /* 只記在這一頁 */ } },
+};
+let client = store.get('mg-board-client');
+if (!client) { client = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join(''); store.set('mg-board-client', client); }
+
+const SAMPLE = [
+  { name: '範例', text: '我爬到一半被拍下來三次，巨人是不是針對我？', time: Date.now() - 36e5 * 5, reply: '範例回覆：他怕癢，不是針對你。下一版拍慢一點。' },
+  { name: '', text: '範例：希望可以關掉音樂，我在上課。', time: Date.now() - 864e5 * 2, reply: '' },
+];
+const api = demo ? {
+  async list(g) { return [...JSON.parse(store.get('mg-board-demo-' + g) || '[]'), ...SAMPLE]; },
+  async send(m) { if (window.BOARD_DIRTY?.(m)) return; const k = 'mg-board-demo-' + m.game; const item = { name: m.name, text: m.text, time: Date.now(), reply: '' };
+    store.set(k, JSON.stringify([item, ...JSON.parse(store.get(k) || '[]')].slice(0, 60))); return item; },
+} : {
+  async call(fn, args) {
+    const r = await fetch(B.endpoint + fn, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: B.key }, body: JSON.stringify(args), signal: AbortSignal.timeout(20000) });
+    const d = await r.json(); if (!d.ok) throw Object.assign(new Error(d.error || d.message), { told: !!d.error }); return d;
+  },
+  async list(g) { return (await this.call('board_list', { p_game: g })).items; },
+  async send(m) { return (await this.call('board_post', { p_game: m.game, p_name: m.name, p_text: m.text, p_client: m.client })).item; }, // 被藏起來的沒有 item
+};
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+function ago(t) { const m = Math.floor((Date.now() - t) / 6e4); return m < 1 ? '剛剛' : m < 60 ? m + ' 分鐘前' : m < 1440 ? Math.floor(m / 60) + ' 小時前' : m < 43200 ? Math.floor(m / 1440) + ' 天前' : new Date(t).toLocaleDateString('zh-TW'); }
+function card(m) { // 玩家寫的東西一律用 textContent，不當 HTML
+  const a = el('article', 'msg'), who = el('div', 'who'); who.append(el('b', '', m.name || '路過的蟲'), el('time', '', ago(m.time)));
+  a.append(who, el('p', '', m.text));
+  if (m.reply) { const r = el('div', 'reply'); r.append(el('b', '', '慢慢蟲團隊'), el('p', '', m.reply)); a.append(r); }
+  return a;
+}
+function say(text, bad) { $('note').textContent = text; $('note').className = bad ? 'bad' : ''; }
+function count() { const n = B.max - [...$('text').value.trim()].length; $('left').textContent = n >= 0 ? `還可以寫 ${n} 個字` : `多了 ${-n} 個字`; }
+
+let turn = 0;
+async function open(g) {
+  game = g; const mine = ++turn, name = B.games.find(([id]) => id === g)[1];
+  $('title').textContent = name + ' 留言版'; $('back').href = `../${g}/` + (q.get('board') === 'demo' ? '?board=demo' : '');
+  document.querySelectorAll('#tabs a').forEach((a) => { if (a.dataset.g === g) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ block: 'nearest', inline: 'center' }); } else a.removeAttribute('aria-current'); });
+  if (!demo && !B.endpoint) return;
+  say(''); $('list').replaceChildren(el('p', 'small', '留言載入中…'));
+  try {
+    const items = await api.list(g); if (mine !== turn) return;
+    $('list').replaceChildren(...(items.length ? items.map(card) : [el('p', 'small', '還沒有人留言。你來當第一隻。')]));
+  } catch { if (mine !== turn) return;
+    const b = el('button', '', '再試一次'); b.onclick = () => open(g); $('list').replaceChildren(el('p', 'small', '留言讀不到，可能是網路慢慢爬。'), b); }
+}
+for (const [id, name] of B.games) {
+  const a = el('a', '', name); a.dataset.g = id; const p = new URLSearchParams(q); p.set('g', id); a.href = '?' + p;
+  a.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); try { history.replaceState(null, '', a.href); } catch { /* 預覽環境不給改網址 */ } open(id); };
+  $('tabs').append(a);
+}
+$('demo').hidden = !demo; $('form').hidden = !demo && !B.endpoint; $('closed').hidden = demo || !!B.endpoint;
+$('name').value = store.get('mg-board-name') || ''; $('text').oninput = count; count();
+$('form').onsubmit = async (e) => {
+  e.preventDefault(); const text = $('text').value.trim(), name = $('name').value.trim(), to = game;
+  if (!text) return say('先寫點什麼吧。', true);
+  if ([...text].length > B.max) return say(`太長了，最多 ${B.max} 個字。`, true);
+  $('send').disabled = true; say('送出中…');
+  try {
+    const item = await api.send({ game: to, name, text, client });
+    store.set('mg-board-name', name); $('text').value = ''; count();
+    say(item ? '收到！謝謝你。' : '這則有難聽的話，已經藏起來，別人看不到。換句話再說一次吧。', !item);
+    if (item && to === game) { if (!$('list').querySelector('.msg')) $('list').replaceChildren(); $('list').prepend(card(item)); }
+  } catch (err) { say(err.told ? err.message : '沒收到回應，先別急著重送，重新整理看看留言有沒有出現。', true); }
+  $('send').disabled = false;
+};
+open(game);
+</script>
+</body>
+</html>
