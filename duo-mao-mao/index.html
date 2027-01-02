@@ -648,7 +648,7 @@ function tick() {
   drawFrame();
 }
 function drawFrame() { scenes[scene].draw(); }
-function frame() { tick(); requestAnimationFrame(frame); }
+function frame() { tick(); document.body.classList.toggle('mg-playing', scene !== 'title' && scene !== 'results'); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 
 // ---- What a check can read and drive (?manual=1 stops the loop; players never see it) ----
@@ -673,5 +673,7 @@ last = clock.now();
 if (params.get('manual') === '1') drawFrame();
 else { requestAnimationFrame(frame); setInterval(timer, 50); }
 </script>
+<style>body.mg-playing .mg-board-float{display:none}</style>
+<script src="../board/link.js" data-game="duo-mao-mao"></script>
 </body>
 </html>

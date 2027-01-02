@@ -267,7 +267,7 @@ function draw(){
   if(paused){overlay();text('暫停',W/2,250,48,'#fff','center',800);text(touch?'點一下繼續':'按 P 或空白鍵繼續',W/2,296,20,'#ffe2a0','center',600)}
 }
 var last=0,acc=0;
-function frame(now){requestAnimationFrame(frame);var d=Math.min(.1,(now-last)/1000||0);last=now;
+function frame(now){requestAnimationFrame(frame);document.body.classList.toggle('mg-playing',mode==='play'&&!paused);var d=Math.min(.1,(now-last)/1000||0);last=now;
   if(paused){if(pressed.ok||pressed.jump||pressed.left||pressed.right){paused=false}pressed={}}
   else{acc+=d;while(acc>=DT){tick();acc-=DT}}
   if(humG){var on=mode==='play'&&!paused&&s.sunOn&&(keys.sunL||keys.sunR)&&Math.abs(s.tilt)<CONFIG.tilt_max;humG.gain.setTargetAtTime(on?.05:0,ac.currentTime,.05);hum.frequency.setTargetAtTime(330+s.tilt*180,ac.currentTime,.03)}
@@ -277,4 +277,6 @@ window.__game={get:function(){return {s:s,mode:mode,paused:paused,runT:runT,cam:
 var from=+(new URLSearchParams(location.search).get('from')||0);if(from>0&&from<ISLANDS.length){start();s=Sim.create(from);cam=s.x-W*.36;say(from);dusk=Math.min(1,s.x/(HOME-340))}
 requestAnimationFrame(frame);
 })();
-</script></body></html>
+</script><style>body.mg-playing .mg-board-float{display:none}.mg-board-float{top:calc(max(58px,env(safe-area-inset-top)) + 48px)!important}</style>
+<script src="../board/link.js" data-game="cloud-shadow"></script>
+</body></html>
