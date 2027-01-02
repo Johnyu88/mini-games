@@ -77,13 +77,13 @@ const SAMPLE = [
 ];
 const api = demo ? {
   async list(g) { return [...JSON.parse(store.get('mg-board-demo-' + g) || '[]'), ...SAMPLE]; },
-  async send(m) { const k = 'mg-board-demo-' + m.game; const item = { name: m.name, text: m.text, time: Date.now(), reply: '' };
+  async send(m) { if (window.BOARD_DIRTY?.(m)) return; const k = 'mg-board-demo-' + m.game; const item = { name: m.name, text: m.text, time: Date.now(), reply: '' };
     store.set(k, JSON.stringify([item, ...JSON.parse(store.get(k) || '[]')].slice(0, 60))); return item; },
 } : {
   async call(url, opt) { const r = await fetch(url, { ...opt, signal: AbortSignal.timeout(20000) }); const d = await r.json(); if (!d.ok) throw Object.assign(new Error(d.error), { told: true }); return d; },
   async list(g) { return (await this.call(B.endpoint + '?game=' + encodeURIComponent(g))).items; },
   // text/plain：Apps Script 不回應 CORS 預檢，JSON 標頭會被瀏覽器擋掉
-  async send(m) { return (await this.call(B.endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(m) })).item; },
+  async send(m) { return (await this.call(B.endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(m) })).item; } // 被藏起來的沒有 item,
 };
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -124,8 +124,9 @@ $('form').onsubmit = async (e) => {
   $('send').disabled = true; say('送出中…');
   try {
     const item = await api.send({ game: to, name, text, client });
-    store.set('mg-board-name', name); $('text').value = ''; count(); say('收到！謝謝你。');
-    if (to === game) { if (!$('list').querySelector('.msg')) $('list').replaceChildren(); $('list').prepend(card(item)); }
+    store.set('mg-board-name', name); $('text').value = ''; count();
+    say(item ? '收到！謝謝你。' : '這則有難聽的話，已經藏起來，別人看不到。換句話再說一次吧。', !item);
+    if (item && to === game) { if (!$('list').querySelector('.msg')) $('list').replaceChildren(); $('list').prepend(card(item)); }
   } catch (err) { say(err.told ? err.message : '沒收到回應，先別急著重送，重新整理看看留言有沒有出現。', true); }
   $('send').disabled = false;
 };
