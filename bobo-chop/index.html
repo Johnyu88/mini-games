@@ -29,7 +29,8 @@ button:focus-visible,.btn:focus-visible{outline:4px solid #fff;outline-offset:2p
 #eF{display:block;margin:-4px auto 0;width:150px}
 #lList{padding:0;margin:10px 0;list-style:none;display:grid;gap:6px;font-size:16px}#lList li{background:#fff;border-radius:10px;padding:6px 12px}#lList .no{background:none;border:2px dashed #b99a7c;color:#80604a}
 #cal{display:flex;gap:8px;align-items:center}#cal b{flex:1;text-align:center}
-@media (max-height:520px){#title{font-size:40px;text-align:left;left:20px}#menu{left:auto;width:min(56vw,460px);top:0;max-height:none;border-top:0;border-left:6px solid var(--ink)}#eF{display:none}#eP{font-size:32px}}
+.land #title{font-size:38px;text-align:left;left:20px}.land #menu{left:auto;width:54%;max-width:470px;top:0;max-height:none;border-top:0;border-left:6px solid var(--ink)}.land #eF{display:none}.land #eP{font-size:32px}.land .panel{width:min(86%,520px)}
+body.turned{position:fixed;left:100%;top:0;width:100vh;height:100vw;width:100dvh;height:100dvw;transform-origin:0 0;transform:rotate(90deg)}body.turned .panel{width:min(86%,520px)}
 </style></head><body>
 <canvas id="c"></canvas>
 <h1 id="title">切不到啵啵</h1>
