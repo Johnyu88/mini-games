@@ -6,6 +6,6 @@ window.BOARD = {
   max: 200,
   games: [
     ['slow-tree', '慢慢爬樹'], ['giant-climb', '慢慢爬巨人'], ['fps-ruins', '廢墟工業區'], ['duo-mao-mao', '躲貓貓'],
-    ['dongzhi', '冬至・點燈'], ['cloud-shadow', '雲影'], ['brick-tank', '磚塊戰車'],
+    ['dongzhi', '冬至・點燈'], ['cloud-shadow', '雲影'], ['brick-tank', '磚塊戰車'], ['bobo-chop', '切不到啵啵'],
   ],
 };
