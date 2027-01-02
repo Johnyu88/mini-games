@@ -5,7 +5,7 @@ revoke all on schema private from public, anon, authenticated;
 create table private.board_comments (
   id bigint generated always as identity primary key,
   created_at timestamptz not null default now(),
-  game text not null check (game in ('slow-tree', 'giant-climb', 'fps-ruins', 'duo-mao-mao', 'dongzhi', 'cloud-shadow', 'brick-tank', 'bobo-chop')),
+  game text not null check (game in ('slow-tree', 'giant-climb', 'fps-ruins', 'duo-mao-mao', 'dongzhi', 'cloud-shadow', 'brick-tank', 'bobo-chop', 'brick-breaker')),
   name text not null default '',
   body text not null,
   status text not null default '顯示' check (status in ('顯示', '藏')),
@@ -55,7 +55,7 @@ declare
   net text := md5('board' || coalesce(h->>'cf-connecting-ip', split_part(h->>'x-forwarded-for', ',', 1), ''));
   who text := md5(coalesce(p_client, '')) || net; hide boolean; c private.board_comments;
 begin
-  if p_game is null or p_game not in ('slow-tree', 'giant-climb', 'fps-ruins', 'duo-mao-mao', 'dongzhi', 'cloud-shadow', 'brick-tank', 'bobo-chop') then return '{"ok":false,"error":"沒有這個遊戲"}'; end if;
+  if p_game is null or p_game not in ('slow-tree', 'giant-climb', 'fps-ruins', 'duo-mao-mao', 'dongzhi', 'cloud-shadow', 'brick-tank', 'bobo-chop', 'brick-breaker') then return '{"ok":false,"error":"沒有這個遊戲"}'; end if;
   if coalesce(p_client, '') !~ '^[0-9a-f]{24}$' then return '{"ok":false,"error":"看不懂這則留言"}'; end if;
   if body_ = '' then return '{"ok":false,"error":"先寫點什麼吧。"}'; end if;
   if length(body_) > 200 then return '{"ok":false,"error":"太長了，最多 200 個字。"}'; end if;
