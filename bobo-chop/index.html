@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>切不到啵啵</title>
+<meta name="claude:search" content="切不到啵啵：手機一根手指就能玩的音樂打擊遊戲。圓滾滾的藍魚啵啵在夜市攤的砧板上跳，跟著拍子用菜刀剁牠，牠不會受傷，只會彈。沒剁到牠會嗆人、喝珍奶、自拍、舉牌打分數。有三首原創歌曲、騙人的假動作、狂打段落和可以收集的嗆聲語錄，剁得好會送蔥、蘿蔔、西瓜。平塗加深褐外框的卡通畫風。">
+<meta name="description" content="一條很賤的魚，一把菜刀。跟著拍子剁，剁不到會被嗆。">
+<meta property="og:title" content="切不到啵啵"><meta property="og:description" content="一條很賤的魚，一把菜刀。剁不到會被嗆。"><meta property="og:image" content="https://johnyu88.github.io/mini-games/bobo-chop/cover.jpg"><meta property="og:url" content="https://johnyu88.github.io/mini-games/bobo-chop/"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap">
+<style>
+:root{--ink:#52301f;--cream:#fff3d6;--red:#e2574c;--teal:#1d5158;--blue:#2f6fc4}
+*{box-sizing:border-box;min-width:0}html,body{height:100%;margin:0}
+body{color-scheme:light;background:var(--teal);color:var(--ink);font:500 17px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}[hidden]{display:none!important}
+button,.btn{font:inherit;font-weight:900;color:var(--ink);cursor:pointer;border:4px solid var(--ink);border-radius:16px;background:var(--cream);min-height:50px;padding:0 18px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation}
+button:focus-visible,.btn:focus-visible{outline:4px solid #fff;outline-offset:2px}.main{background:var(--red);color:#fff;font-size:20px}
+#menu{position:fixed;inset:auto 0 0;background:var(--cream);border-top:6px solid var(--ink);padding:16px max(5vw,18px) 18px;max-height:52%;overflow:auto;touch-action:pan-y}
+#menu>div{max-width:620px;margin:auto}#menu p{margin:0 0 10px}
+#songs{display:grid;gap:8px}#songs button{justify-content:flex-start;gap:12px;text-align:left;background:#fff;padding:6px 14px}#songs button.next{background:var(--red);color:#fff}
+#songs i{font-style:normal;font-size:24px;width:1.3em;text-align:center}#songs div{flex:1;line-height:1.35}#songs b{font-size:18px;display:block}#songs span{font-size:14px;font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row>*{flex:1 1 130px;font-size:16px}
+#title{position:fixed;left:0;right:0;top:max(16px,2.5vh);text-align:center;margin:0;font-size:clamp(44px,13vw,76px);line-height:1.05;font-weight:900;color:var(--cream);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;pointer-events:none}
+#bPause{position:fixed;right:10px;top:10px;min-height:44px;padding:0 12px;border-width:3px;font-size:15px}
+.panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,440px);max-height:92%;overflow:auto;touch-action:pan-y;background:var(--cream);border:6px solid var(--ink);border-radius:24px;padding:18px}
+.panel h2{margin:0;font-size:30px;line-height:1.2;font-weight:900}.panel p{margin:6px 0}
+#eP{font-size:40px;line-height:1;font-weight:900;color:var(--red);margin:4px 0}#eQ{font-size:19px;font-weight:700}#eN,#eY{font-size:15px}
+#eF{display:block;margin:-4px auto 0;width:150px}
+#lList{padding:0;margin:10px 0;list-style:none;display:grid;gap:6px;font-size:16px}#lList li{background:#fff;border-radius:10px;padding:6px 12px}#lList .no{background:none;border:2px dashed #b99a7c;color:#80604a}
+#cal{display:flex;gap:8px;align-items:center}#cal b{flex:1;text-align:center}
+@media (max-height:520px){#title{font-size:40px;text-align:left;left:20px}#menu{left:auto;width:min(56vw,460px);top:0;max-height:none;border-top:0;border-left:6px solid var(--ink)}#eF{display:none}#eP{font-size:32px}}
+</style></head><body>
+<canvas id="c"></canvas>
+<h1 id="title">切不到啵啵</h1>
+<section id="menu"><div><p><b>啵啵落在砧板上的那一刻，點畫面剁牠。</b>十首歌越來越難，每首教你一招。要開聲音玩。</p>
+<div id="songs"></div><div class="row"><button id="bLines">被嗆語錄</button><a class="btn" id="bHome" href="../">其他遊戲</a></div></div></section>
+<button id="bPause" hidden>暫停</button>
+<section id="pause" class="panel" hidden><h2>暫停</h2><p id="pQ"></p>
+<p>覺得拍子對不上？用藍牙耳機的話，往「晚」調。</p><div id="cal"><button id="cE">早一點</button><b id="cV">0</b><button id="cL">晚一點</button></div>
+<div class="row"><button class="main" id="bGo">繼續剁</button><button id="bQuit">不剁了</button></div></section>
+<section id="end" class="panel" hidden><canvas id="eF" width="300" height="210" style="position:static;height:auto"></canvas><p id="eS"></p><p id="eP"></p><h2 id="eT"></h2><p id="eQ"></p><p id="eN"></p>
+<div class="row"><button class="main" id="bAgain">再剁一次</button><button id="bNext">下一首</button><button id="bList">選歌</button><button id="bShare">傳給朋友</button></div><p id="eY">哪裡不好玩？到 YouTube 留言吐槽。</p></section>
+<section id="lines" class="panel" hidden><h2 id="lT"></h2><ul id="lList"></ul><div class="row"><button class="main" id="bLc">關掉</button></div></section>
+<script src="sprites.js"></script><script src="songs.js"></script><script src="lines.js"></script><script src="audio.js"></script><script src="game.js"></script>
+</body></html>
