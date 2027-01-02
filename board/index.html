@@ -80,10 +80,12 @@ const api = demo ? {
   async send(m) { if (window.BOARD_DIRTY?.(m)) return; const k = 'mg-board-demo-' + m.game; const item = { name: m.name, text: m.text, time: Date.now(), reply: '' };
     store.set(k, JSON.stringify([item, ...JSON.parse(store.get(k) || '[]')].slice(0, 60))); return item; },
 } : {
-  async call(url, opt) { const r = await fetch(url, { ...opt, signal: AbortSignal.timeout(20000) }); const d = await r.json(); if (!d.ok) throw Object.assign(new Error(d.error), { told: true }); return d; },
-  async list(g) { return (await this.call(B.endpoint + '?game=' + encodeURIComponent(g))).items; },
-  // text/plain：Apps Script 不回應 CORS 預檢，JSON 標頭會被瀏覽器擋掉
-  async send(m) { return (await this.call(B.endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(m) })).item; } // 被藏起來的沒有 item,
+  async call(fn, args) {
+    const r = await fetch(B.endpoint + fn, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: B.key }, body: JSON.stringify(args), signal: AbortSignal.timeout(20000) });
+    const d = await r.json(); if (!d.ok) throw Object.assign(new Error(d.error || d.message), { told: !!d.error }); return d;
+  },
+  async list(g) { return (await this.call('board_list', { p_game: g })).items; },
+  async send(m) { return (await this.call('board_post', { p_game: m.game, p_name: m.name, p_text: m.text, p_client: m.client })).item; }, // 被藏起來的沒有 item
 };
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
