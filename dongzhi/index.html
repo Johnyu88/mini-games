@@ -123,5 +123,7 @@
   try { await import('./scene.js'); st.textContent = ''; go.disabled = false; go.textContent = '出門'; }
   catch (e) { st.textContent = '載入失敗：' + e.message; console.error(e); }
 </script>
+<style>body:has(#intro.gone):not(:has(#again.show)) .mg-board-float{display:none}</style>
+<script src="../board/link.js" data-game="dongzhi"></script>
 </body>
 </html>
