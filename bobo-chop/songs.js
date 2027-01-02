@@ -18,6 +18,7 @@
 //   d0-16    停電，這段看不到譜，用聽的
 //   b0:E4    只有配樂唱，玩家不用管
 //   B0:C5    最後一下
+// tut 是這首歌教新招用的一小節，開唱前先示範、再讓玩家練
 // speed:[[9,1.15]] 是從第 9 小節開始變成 1.15 倍快
 (()=>{
 const K=s=>s.replace(/\b[tf](?=\d)/g,'c').replace(/\bh(\d+)-\d+/g,'c$1');                 // 變成啵啵先唱
@@ -40,11 +41,11 @@ const H1='t0:A4 b2:B4 t4:C5 b6:D5 t8:E5 b10:C5 t12:E5',H2='t0:D#5 b2:B4 t4:D#5 t
 // 威廉泰爾
 const W1='t0:G4 b2:G4 b3:G4 t4:G4 b6:G4 b7:G4 t8:C5 t10:D5 t12:E5 b14:G4 b15:G4',W2='t0:G4 b2:G4 b3:G4 t4:G4 b6:G4 b7:G4 t8:C5 b10:E5 t12:D5 b14:B4',W4='t0:C5 t4:E5 b6:D5 t8:C5',W5='t0:E5 b2:E5 b3:E5 t4:E5 b6:E5 b7:E5 t8:E5 t10:F5 t12:E5',W6='t0:D5 b2:D5 b3:D5 t4:D5 b6:D5 b7:D5 t8:D5 t10:E5 t12:D5';
 window.SONGS=[
-{id:'tiger',name:'兩隻老虎',by:'法國民謠',level:1,teach:'先聽啵啵唱，再照著剁',bpm:108,style:'uke',chords:'C',scale:'C5 D5 E5 G5 A5',bars:[
+{id:'tiger',tut:'t0:C5 t4:D5 t8:E5 t12:C5',name:'兩隻老虎',by:'法國民謠',level:1,teach:'先聽啵啵唱，再照著剁',bpm:108,style:'uke',chords:'C',scale:'C5 D5 E5 G5 A5',bars:[
 '',K(T1),T1,K(T2),T2,K(T3),T3,K(T4),T4,T1,T1,T2,T2,T3,T3,T4,T4,'','B0:C6']},
-{id:'star',name:'小星星',by:'法國民謠',level:2,teach:'長條要按住，到尾巴才放',bpm:112,style:'uke',chords:'C C F F F G C G C G C F F G',scale:'C5 D5 E5 G5 A5',bars:[
+{id:'star',tut:'h0-6:C5 h8-14:E5',name:'小星星',by:'法國民謠',level:2,teach:'長條要按住，到尾巴才放',bpm:112,style:'uke',chords:'C C F F F G C G C G C F F G',scale:'C5 D5 E5 G5 A5',bars:[
 '',K(A1),A1,K(A2),A2,A3,A4,A5,A6,A5,A6,A1,A2,A3,A4,A1,A2,A3,A4,'','B0:C6']},
-{id:'slow',name:'慢慢來比較快',by:'原創',level:3,teach:'撐傘的是騙你的，別剁',bpm:104,style:'uke',chords:'C C Am Am F F G G',scale:'C5 D5 E5 G5 A5',bars:[
+{id:'slow',tut:'t0:C5 x4 t8:E5 x12',name:'慢慢來比較快',by:'原創',level:3,teach:'撐傘的是騙你的，別剁',bpm:104,style:'uke',chords:'C C Am Am F F G G',scale:'C5 D5 E5 G5 A5',bars:[
 '',
 'c0:E4 c4:G4 c8:A4 c12:G4',
 't0:E4 t4:G4 t8:A4 t12:G4',
@@ -70,9 +71,9 @@ window.SONGS=[
 't0:E4 t4:G4 t8:A4 t10:A4 t12:G4',
 '',
 'B0:C5']},
-{id:'joy',name:'快樂頌',by:'貝多芬',level:4,teach:'啵啵點什麼菜，就只切什麼',bpm:122,style:'market',chords:'C C G G C G C G C C G G G C C G C C G G G C G C C',scale:'C5 D5 E5 G5 A5',bars:[
+{id:'joy',tut:'s0:C5 w4:D5 s8:E5 w12:D5',name:'快樂頌',by:'貝多芬',level:4,teach:'啵啵點什麼菜，就只切什麼',bpm:122,style:'market',chords:'C C G G C G C G C C G G G C C G C C G G G C G C C',scale:'C5 D5 E5 G5 A5',bars:[
 '',K(J1),J1,K(J2),J2,J3,J4,O(J1),O(J2,8),O(J3,4),J5,J6,J7,J8,J9,O(J1,4,12),O(J2,0,8),O(J3,8),J5,X(J6,12),J7,X(J8,8),J9,O(J1,8),O(J2,4),O(J3,0,12),J5,'','B0:C6']},
-{id:'night',name:'夜市人擠人',by:'原創',level:5,teach:'看到黃色長條就連點，越快越好',bpm:126,style:'market',chords:'Am Am F F G G Em Em',scale:'A4 C5 D5 E5 G5',bars:[
+{id:'night',tut:'m0-12',name:'夜市人擠人',by:'原創',level:5,teach:'看到黃色長條就連點，越快越好',bpm:126,style:'market',chords:'Am Am F F G G Em Em',scale:'A4 C5 D5 E5 G5',bars:[
 '',
 'c0:A4 c4:A4 c6:C5 c8:D5 c12:C5',
 't0:A4 t4:A4 t6:C5 t8:D5 t12:C5',
@@ -102,24 +103,24 @@ window.SONGS=[
 't0:A4 t4:C5 t8:D5 t10:E5 t12:D5',
 '',
 'B0:A5']},
-{id:'fate',name:'命運交響曲',by:'貝多芬',level:6,teach:'有箭頭的要滑，把牠掃飛',bpm:116,style:'march',chords:'Cm Cm G G Cm Cm Cm G',scale:'C5 D5 Eb5 G5 Ab5',bars:[
+{id:'fate',tut:'f0:C5 f8:E5',name:'命運交響曲',by:'貝多芬',level:6,teach:'有箭頭的要滑，把牠掃飛',bpm:116,style:'march',chords:'Cm Cm G G Cm Cm Cm G',scale:'C5 D5 Eb5 G5 Ab5',bars:[
 '',K(M1),M1,K(M2),M2,'t2:G4 t4:G4 t6:G4 t8:Eb4 b10:Ab4 b12:Ab4 b14:Ab4','f0:G4 b10:Eb5 b12:Eb5 b14:Eb5','f0:C5 t8:G4 t12:G4','f0:D5 t8:G4 t12:B4',
 's0:C5 s4:D5 w8:Eb5 s12:D5','s0:C5 w4:G4 s8:Ab4 s12:G4',M2,'m0-16',M1,'t0:Eb5 t4:D5 f8:C5','t0:Eb5 x4 f8:C5',M2,
 'c0:C5 c3:C5 c6:D5 c8:Eb5','t0:C5 t3:C5 t6:D5 f8:Eb5',M2,'t0:B4 t4:D5 f8:G4',M1,'f0:G4 t8:Eb5 t12:Eb5','m0-16',M2,'','B0:C5']},
-{id:'cancan',name:'康康舞曲',by:'奧芬巴哈',level:7,teach:'一拍會塞兩下，手要快',bpm:140,style:'march',chords:'C C C C G G C C '+Array(5).fill('C C G C').join(' '),scale:'C5 D5 E5 G5 A5',bars:[
+{id:'cancan',tut:'t0:C5 t2:D5 t4:E5 t8:G5 t10:E5 t12:C5',name:'康康舞曲',by:'奧芬巴哈',level:7,teach:'一拍會塞兩下，手要快',bpm:140,style:'march',chords:'C C C C G G C C '+Array(5).fill('C C G C').join(' '),scale:'C5 D5 E5 G5 A5',bars:[
 '',K(N1),N1,K(N2),N2,K(N3),N3,K(N4),N4,
 fast(N1),N2+' t10:A5',fast(N3),N4,
 O(N1,8),O(N2,8),O(N3,0,12),'m0-16',
 F(N1,0),F(N2,12),fast(N3),F(N4,12),
 fast(N1),fast(N2),X(N3,12),fast(N4),
 'h0-6:C5 t8:D5 t10:F5 t12:E5 t14:D5',fast(N2),fast(N3),'m0-16','','B0:C6']},
-{id:'king',name:'山魔王的宮殿',by:'葛利格',level:8,teach:'會越來越快，撐住',bpm:100,speed:[[9,1.15],[13,1.3],[17,1.5],[21,1.68]],style:'march',chords:'Am',scale:'A4 C5 D5 E5 G5',bars:[
+{id:'king',tut:'t0:A4 t4:C5 t8:E5 t12:C5',name:'山魔王的宮殿',by:'葛利格',level:8,teach:'會越來越快，撐住',bpm:100,speed:[[9,1.15],[13,1.3],[17,1.5],[21,1.68]],style:'march',chords:'Am',scale:'A4 C5 D5 E5 G5',bars:[
 '',K(H1),H1,K(H2),H2,fast(H1),fast(H2),fast(H3),H4,
 H1,fast(H2),X(H3,12),H4,
 O(H1,8),O(H2,4),O(H3,0,12),H4,
 X(H1,12),F(H2,12),F(H3,12),'m0-16',
 H1,H2,F(H3,12),H4,H1,'m0-16','','B0:A5']},
-{id:'tell',name:'威廉泰爾',by:'羅西尼',level:9,teach:'會停電，看不到就用聽的',bpm:136,style:'march',chords:'C C C G C G C C Am G Am G C G C C C G C C Am G Am G C G C C',scale:'C5 D5 E5 G5 A5',bars:[
+{id:'tell',tut:'d0-16 t0:C5 t4:E5 t8:G5 t12:E5',name:'威廉泰爾',by:'羅西尼',level:9,teach:'會停電，看不到就用聽的',bpm:136,style:'march',chords:'C C C G C G C C Am G Am G C G C C C G C C Am G Am G C G C C',scale:'C5 D5 E5 G5 A5',bars:[
 '',K(W1),W1,K(W2),W2,W1,W2,W1,W4,
 W5,W6,F(W5,12),F(W6,12),
 D(W1),D(W2),D(W1),D(W4),

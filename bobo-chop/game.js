@@ -3,7 +3,7 @@
 const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),INK='#52301f',CREAM='#fff3d6';
 const img=new Image();img.src=window.SPRURL||'sprites.webp';
 const PERF=.06,GOOD=.125,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,R=Math.random;
-const store={get(k,d){try{return JSON.parse(localStorage.getItem('bobo-chop-'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('bobo-chop-'+k,JSON.stringify(v))}catch(e){}}};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem((window.GAMEID||'bobo-chop-')+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem((window.GAMEID||'bobo-chop-')+k,JSON.stringify(v))}catch(e){}}};
 let best=store.get('best',{}),seen=new Set(store.get('seen',[])),cal=store.get('cal',0),auto=0;
 const AUTO=location.hash==='#auto',calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -29,7 +29,7 @@ let mode='menu',song,notes=[],buf,src,startAt=0,pos=0,lastP=0,ctxLast=0,beat=.5,
 let knife=-9,knifeGood=0,squash=0,emote=null,bubble=null,judge=null,shake=0,dodge=0,dodgeV=0,cheer=0,flip=1,parts=[],flying=[],lastSay=-9,pop=0,now=0,menuT=0,pancake=0,hold=null,pend=null,M=null,BP=0,score=0,away=0,segs=[],darks=[],dk=0;
 const scars=[];for(let i=0;i<11;i++)scars.push([(R()-.5)*170,(R()-.5)*26,20+R()*30,(R()-.5)*.5,.55]);
 function addScar(x){scars.push([clamp(x,-80,80),(R()-.5)*28,34+R()*26,(R()-.5)*.5,1]);if(scars.length>70)scars.splice(11,1)}
-function say(key,o={}){const L=LINES[key];if(!o.force&&now-lastSay<2.2)return;let pool=L.filter(l=>l!==say.last);const unseen=pool.filter(l=>!seen.has(l));if(unseen.length&&R()<.7)pool=unseen;const raw=pool[R()*pool.length|0]||L[0];say.last=raw;lastSay=now;
+function say(key,o={}){if(song&&song.tut0&&mode==='play')return;const L=LINES[key];if(!o.force&&now-lastSay<2.2)return;let pool=L.filter(l=>l!==say.last);const unseen=pool.filter(l=>!seen.has(l));if(unseen.length&&R()<.7)pool=unseen;const raw=pool[R()*pool.length|0]||L[0];say.last=raw;lastSay=now;
  if(!seen.has(raw)){seen.add(raw);fresh++;store.set('seen',[...seen])}
  bubble={s:raw.replace('{n}',o.n??combo).replace('{v}',o.v??''),t:now,d:o.d||2.3};if(mode==='play')AU.say(3+R()*2|0)}
 const EMO=['butt','boba','selfie','sign','nap','dance'];
@@ -40,7 +40,16 @@ function burst(x,y,n,col,v=260){for(let i=0;i<n;i++){const a=R()*6.28,s=v*(.4+R(
 const ctxPos=()=>{const c=AU.ctx;return c.currentTime-startAt-(c.outputLatency||c.baseLatency||0)};
 function clock(ts){const p=performance.now()/1000;if(mode!=='play')return pos;const c=ctxPos();pos+=p-lastP;lastP=p;if(Math.abs(c-pos)>.08)pos=c;else pos+=(c-pos)*.06;return pos}
 
-async function play(s){AU.boot();song=s;mode='load';$('menu').hidden=$('title').hidden=$('end').hidden=$('pause').hidden=true;bubble={s:'等一下，我在開嗓。',t:now,d:99};
+// ---------- 教學：先示範兩小節，再讓玩家練
+let learned=store.get('learn',[]),tries=0,botNow=false;
+const tutSong=(s,again)=>({id:'tut-'+s.id+(again?'b':''),tut0:s,demo:again?1:2,bpm:Math.min(s.bpm,104),style:'uke',chords:'C',scale:s.scale,speed:s.id==='king'?(again?[[2,1.3]]:[[2,1.3],[3,1],[4,1.3]]):0,bars:again?['',s.tut,s.tut,s.tut,'','']:['',s.tut,s.tut,s.tut,s.tut,'','']});
+const demoing=()=>!!(song&&song.tut0&&M&&pos<M.at(song.demo+1,0)-M.s[1]*1.5);
+function start(s){if(s.tut&&!learned.includes(s.id)){tries=0;play(tutSong(s))}else play(s)}
+function tutEnd(){const q=notes.filter(n=>n.bar>song.demo),act=q.filter(n=>'thsfm'.includes(n.k)),ok=act.filter(n=>n.k==='m'?n.hits>=n.need*.7:n.done===1).length>=act.length*.6&&q.filter(n=>n.k==='x'||n.k==='w').every((n,i,a)=>n.done===1||a.length>2&&a.filter(k=>k.done!==1).length<2);const s=song.tut0;stop();
+ if(ok||tries>=2){if(!learned.includes(s.id)){learned.push(s.id);store.set('learn',learned)}flash={s:ok?'學會了！':'先這樣，上場再練',t:now,c:'#ffd95a'};cheer=now}else{tries++;flash={s:'差一點，再看一次',t:now,c:'#fff3d6'}}
+ mode='wait';const me=song;setTimeout(()=>{if(mode==='wait'&&song===me)play(ok||tries>=2&&flash.s!=='差一點，再看一次'?s:tutSong(s,1))},1100)}
+let flash=null;
+async function play(s){AU.boot();song=s;$('bSkip').hidden=!s.tut0;$('how').hidden=true;mode='load';$('menu').hidden=$('title').hidden=$('end').hidden=$('pause').hidden=true;bubble=s.tut0?null:{s:'等一下，我在開嗓。',t:now,d:99};
  await new Promise(r=>setTimeout(r,60));
  try{buf=await AU.load(s)}catch(e){console.error(e);home();bubble={s:'歌放不出來，不是我害的。',t:now,d:4};return}
  if(mode!=='load')return;
@@ -48,36 +57,36 @@ async function play(s){AU.boot();song=s;mode='load';$('menu').hidden=$('title').
  makeOrders();
  notes.forEach(n=>{n.w='tsf'.includes(n.k)?1:'xw'.includes(n.k)?.5:n.k==='B'?4:n.k==='m'?4:n.k==='h'?2:0;if(n.k==='m')n.need=Math.ceil((n.end-n.t)*4.6)});
  total=notes.reduce((a,n)=>a+n.w,0);gained=combo=maxCombo=empties=perfects=fresh=pancake=0;hold=null;vegs=[];flying=[];parts=[];emote=null;squash=0;scars.length=11;
- src=AU.ctx.createBufferSource();src.buffer=buf;src.connect(AU.out);startAt=AU.ctx.currentTime+.25;src.start(startAt);lastP=performance.now()/1000;pos=-.25;mode='play';$('bPause').hidden=false;bubble={s:'新招：'+s.teach+'。',t:now,d:60/s.bpm*4+.25}}
+ src=AU.ctx.createBufferSource();src.buffer=buf;src.connect(AU.out);startAt=AU.ctx.currentTime+.25;src.start(startAt);lastP=performance.now()/1000;pos=-.25;mode='play';$('bPause').hidden=false;bubble=null;if(!s.tut0)say('start',{force:1,d:1.8})}
 // 點菜：連在一起的 s、w 算一張單，每次隨機點
 function makeOrders(){let c=null;for(const n of notes){if(n.k!=='s'&&n.k!=='w'){if(n.k!=='c')c=null;continue}if(!c){c={t:n.t,end:n.t,beat:n.beat,v:R()*4|0,said:0};segs.push(c)}c.end=n.t;n.seg=c;n.v=n.k==='s'?c.v:(c.v+1+(R()*3|0))%4}}
 function stop(){try{src&&src.stop()}catch(e){}src=null}
-function home(){stop();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();mode='menu';for(const i of['end','pause','bPause','lines'])$(i).hidden=true;$('menu').hidden=$('title').hidden=false;menuT=now;bubble=emote=null;drawSongs()}
-function pause(){if(mode!=='play')return;if(hold)release();mode='pause';AU.ctx.suspend();$('pause').hidden=false;$('bPause').hidden=true;const L=LINES.pause;$('pQ').textContent='啵啵：'+L[R()*L.length|0];showCal()}
-async function resume(){await AU.ctx.resume();lastP=performance.now()/1000;pos=ctxPos();mode='play';$('pause').hidden=true;$('bPause').hidden=false}
+function home(){stop();song=null;$('bSkip').hidden=true;AU.hush();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();mode='menu';for(const i of['end','pause','bPause','lines'])$(i).hidden=true;$('menu').hidden=$('title').hidden=false;menuT=now;bubble=emote=null;drawSongs()}
+function pause(){if(mode!=='play')return;if(hold)release();mode='pause';AU.hush();AU.ctx.suspend();$('pause').hidden=false;$('bPause').hidden=true;const L=LINES.pause;$('pQ').textContent='啵啵：'+L[R()*L.length|0];showCal()}
+async function resume(){AU.boot();await AU.ctx.resume();lastP=performance.now()/1000;pos=ctxPos();mode='play';$('pause').hidden=true;$('bPause').hidden=false}
 const showCal=()=>$('cV').textContent=cal===0?'剛好':(cal>0?'晚 ':'早 ')+Math.abs(Math.round(cal*1000))+' 毫秒';
 
 // ---------- 剁
 function gain(w){gained+=w}
 const mult=()=>Math.min(4,1+Math.floor(combo/10)*.5);
 function pts(n){score+=Math.round(n*mult()/10)*10}
-function addCombo(){combo++;pop=now;maxCombo=Math.max(maxCombo,combo);let i=VEG.findIndex(v=>v.at===combo);if(i<0&&combo>48&&(combo-48)%16===0)i=3;
+function addCombo(){combo++;pop=now;maxCombo=Math.max(maxCombo,combo);if(song.tut0)return;let i=VEG.findIndex(v=>v.at===combo);if(i<0&&combo>48&&(combo-48)%16===0)i=3;
  if(i>=0){vegs.push(i);flying.push({i,t:now,sx:R()<.5?W*.1:W*.9});cheer=now;say('veg',{force:1,v:VEG[i].n})}else if(combo%10===0)say('combo')}
 function lose(){if(combo>=8)say('broke',{force:1});combo=0}
 function release(end){if(!hold||mode!=='play')return;const n=hold,t=pos-cal,q=clamp((t-n.t)/(n.end-n.t),0,1);hold=null;knife=now-.1;if(end||t>n.end-.16){gain(1);pts(150);addCombo();cheer=now;squash=0;judge={s:'壓好壓滿！',c:'#ffd95a',t:now};burst(cx,by-40*u,16,['#ffd95a','#fff']);AU.slap(n.p*2,1)}else{gain(q*.6);judge={s:'太早放手',c:'#ff8f7d',t:now};if(combo>=8)lose();else combo=0;say('slip',{force:1});AU.whiff();dodgeV=900}}
 function flick(){if(!pend||mode!=='play')return;const{n,t}=pend;pend=null;if(n.done)return;const t2=pos-cal,e=Math.min(Math.abs(t-n.t),Math.abs(t2-n.t)),p=e<=PERF;n.done=1;if(p)perfects++;gain(p?1:.6);pts(p?150:90);addCombo();cheer=now;knife=now;knifeGood=1;swept=now;AU.swoosh(n.p);judge={s:p?'掃飛！':'掃到了',c:p?'#ffd95a':'#fff3d6',t:now};burst(cx,by-50*u,14,['#ffd95a','#fff','#abcfdb']);if(R()<.4)say('flick')}
 let swept=-9;
-function chop(key){if(mode!=='play'||hold)return;const t=pos-cal;if(now-knife<.06)return;knife=now;knifeGood=0;
+function chop(key){if(mode!=='play'||hold||demoing()&&!botNow)return;const t=pos-cal;if(now-knife<.06)return;knife=now;knifeGood=0;
  const m=notes.find(n=>n.k==='m'&&t>n.t-.1&&t<n.end);
  if(m){m.hits++;pts(20);knifeGood=.6;squash=.5;dodgeV=(m.hits%2?1:-1)*900;shake=.35;addScar((R()-.5)*120);const P=song.scale.split(' ');AU.slap(AU.hz(P[m.hits%P.length]),1);burst(cx+dodge*u,by-40*u,3,['#fff','#f6c65b']);if(m.hits===3)say('mash',{force:1,d:1.6});return}
  let n=null,bd=9;for(const k of notes)if(!k.done&&(k.k==='t'||k.k==='B'||k.k==='x'||'hswf'.includes(k.k))){const d=Math.abs(t-k.t);if(d<bd){bd=d;n=k}}
  const e=n?t-n.t:9;
- if(n&&n.k==='f'&&bd<=GOOD+.06){pend={n,t};if(key===true||AUTO)flick();return}
+ if(n&&n.k==='f'&&bd<=GOOD+.06){pend={n,t};if(key===true||AUTO||botNow)flick();return}
  if(n&&n.k==='w'&&bd<GOOD){n.done=2;n.cut=now;AU.cut(0);AU.honk();gain(-.5);addScar(0);splat(n.v);judge={s:'切錯了',c:'#ff8f7d',t:now};combo=0;say('wrong',{force:1,v:VEG[n.seg.v].n});emote={k:'laugh',t:now};return}
  if(n&&n.k==='x'&&bd<GOOD){n.done=2;AU.slap(0,0);AU.honk();gain(-.5);addScar(0);judge={s:'上當了',c:'#ff8f7d',t:now};if(combo>=8)combo=0,say('fake',{force:1});else{combo=0;say('fake')}emote={k:'laugh',t:now};return}
  if(n&&n.k!=='x'&&bd<=GOOD){n.done=1;const p=bd<=PERF;if(p)perfects++;gain((n.k==='h'?1:n.w)*(p?1:.6));pts((n.k==='B'?500:100)*(p?1:.6));if(n.k==='h'){hold=n;AU.hold(n.p,n.end-n.t);if(R()<.5)say('hold',{d:1.6})}knifeGood=p?1:.6;squash=p?1:.55;shake=p?.6:.3;dodgeV=p?0:(e<0?1:-1)*500;
   // 手機的延遲每台不同，慢慢自己對準
-  if(!AUTO&&combo>2)cal=clamp(cal+e*.06,-.2,.25);
+  if(!AUTO&&!botNow&&combo>2)cal=clamp(cal+e*.06,-.2,.25);
   if(n.k==='s'){n.cut=now;squash=0;dodgeV=0;AU.cut(n.p);addScar(0);splat(n.v);judge={s:p?'切得漂亮！':e<0?'早一點點':'晚一點點',c:p?'#ffd95a':'#fff3d6',t:now};if(p)cheer=now;addCombo();return}
   AU.slap(song.hitTone===false?0:n.p,p);judge={s:p?'剁中！':e<0?'早一點點':'晚一點點',c:p?'#ffd95a':'#fff3d6',t:now};burst(cx,by-50*u,p?14:5,['#ffd95a','#fff','#abcfdb']);if(p)cheer=now;
   addCombo();if(n.k==='B'){pancake=now;shake=1.6;burst(cx,by-40*u,40,['#ffd95a','#fff','#e2574c'],460);say('finalhit',{force:1,d:2.4});setTimeout(()=>AU.boing(),900)}
@@ -91,8 +100,9 @@ function splat(i){burst(cx,by-26*u,12,VC[i],300);for(const h of[-1,1])parts.push
 function step(){const t=pos-cal;
  for(const s of segs)if(!s.said&&t>s.t-s.beat*3.4){s.said=1;say('order',{force:1,v:VEG[s.v].n,d:s.beat*3+.4})}
  for(const d of darks)if(!d.said&&t>d.t){d.said=1;if(!darks.some(x=>x!==d&&Math.abs(x.end-d.t)<.05))say('dark',{force:1,d:1.6})}
- if(AUTO)for(const n of notes){if((n.k==='t'||'Bhsf'.includes(n.k))&&!n.done&&pos-cal>=n.t-.008)chop();if(n.k==='m'&&t>n.t&&t<n.end&&now-knife>.13)chop()}
- if(AUTO&&hold&&t>hold.end-.02)release();if(hold){squash=.85;shake=Math.max(shake,.16);if(t>hold.end+.12)release(1)}
+ const bot=AUTO||demoing();botNow=bot;
+ if(bot)for(const n of notes){if((n.k==='t'||'Bhsf'.includes(n.k))&&!n.done&&pos-cal>=n.t-.008)chop();if(n.k==='m'&&t>n.t&&t<n.end&&now-knife>.13)chop()}
+ if((bot||hold&&song.tut0&&hold.bar<=song.demo)&&hold&&t>hold.end-.02)release();botNow=false;if(hold){squash=.85;shake=Math.max(shake,.16);if(t>hold.end+.12)release(1)}
  for(const n of notes){if(n.done||t<n.t)continue;
   if(n.k==='c'){n.done=1;squash=.35;emote={k:'sing',t:now,d:beat*.45};parts.push({note:1,x:cx+70*u*n.side,y:by-110*u,vx:30*n.side*u,vy:-70*u,t:now,d:.9,c:'#fff3d6',r:0})}
   else if(n.k==='w'){if(t>n.t+GOOD){n.done=1;gain(n.w)}}
@@ -102,7 +112,7 @@ function step(){const t=pos-cal;
   else if(n.k==='m'){if(t>n.end){n.done=1;const q=Math.min(1,n.hits/n.need);gain(n.w*q);if(q>=1){say('mashok',{force:1});cheer=now}else say('mashbad',{force:1});setEmote(q>=1?'dizzy':'laugh')}}
   else if(t>n.t+GOOD){n.done=2;judge={s:'沒剁到',c:'#ff8f7d',t:now};squash=.3;const c=combo;if(c>=8)lose();else{combo=0;say(n.k==='B'?'finalmiss':n.k==='f'?'noflick':R()<.4?'late':'miss',{force:n.k==='B'})}
    setEmote(n.k==='B'?'dance':0)}}
- const L=notes[notes.length-1];if(t>L.t+2.6)finish()}
+ if(song.tut0){if(t>M.at(song.bars.length-2,8))tutEnd();return}const L=notes[notes.length-1];if(t>L.t+2.6)finish()}
 function finish(){stop();pend=null;dk=0;mode='end';$('bPause').hidden=true;store.set('cal',cal);const pc=clamp(Math.round(gained/total*100),0,100),r=RANKS.find(r=>pc>=r[0]),old=best[song.id]??-1;if(r[3]>=0)vegs.push(r[3]);if(pc>old){best[song.id]=pc;store.set('best',best)}
  const all=allLines().length;$('eP').textContent=`剁掉 ${pc}% 面子`;$('eT').textContent=r[1];$('eQ').textContent=r[2];
  const cnt=VEG.map((v,i)=>{const n=vegs.filter(x=>x===i).length;return n?`${v.n} ${n}`:''}).filter(Boolean);
@@ -160,13 +170,17 @@ function prop(k,a){line(g,5);switch(k){
  case'sign':g.beginPath();g.moveTo(104,-10);g.lineTo(104,-90);g.lineWidth=8;g.stroke();g.fillStyle='#fff';rr(g,66,-172,78,82,9);line(g,5);g.fill();g.stroke();g.font='900 52px "Noto Sans TC",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#e2574c';g.fillText('0',93,-128);g.font='900 24px "Noto Sans TC",sans-serif';g.fillText('分',124,-118);break;
  case'zzz':for(let i=0;i<3;i++){const q=(a*.7+i/3)%1;g.globalAlpha=1-q;txt('Z',60+q*60,-130-q*80,26+q*16)}g.globalAlpha=1;break;
  case'stars':for(let i=0;i<4;i++){const q=a*5+i*1.57;txt('★',Math.cos(q)*72,-158+Math.sin(q)*14,24,'#ffd95a')}break}}
-function crowd(){const b=BP,ch=now-cheer<1.1||combo>=14,sc=.4*u,y0=by+20*u;[['chick',.13,0,0],['dog',.87,.5,0],['bug',.1,.25,1],['lion',.9,.75,1]].forEach(([n,x,o,front],i)=>{if(W>H)x=.5+(x-.5)*Math.min(1,620*u/W*1.15);const bb=mode==='menu'||mode==='load'||mode==='end'?now*1.6:b,h=Math.abs(Math.sin((bb+o*.5)*Math.PI))*(ch?20:7)*u;spr(g,n+(ch?1:0),W*x,y0+(front?40*u:0)-h,sc*(front?1:1.05))})}
+function crowd(){const b=BP,ch=now-cheer<1.1||combo>=14,sc=.4*u,y0=by+20*u;[['chick',.13,0,0],['dog',.87,.5,0],['bug',.1,.25,1],['lion',.9,.75,1]].forEach(([n,x,o,front],i)=>{if(W>H)x=.5+(x-.5)*Math.min(1,620*u/W*1.15);const bb=mode==='menu'||mode==='load'||mode==='end'||mode==='wait'?now*1.6:b,h=Math.abs(Math.sin((bb+o*.5)*Math.PI))*(ch?20:7)*u;spr(g,n+(ch?1:0),W*x,y0+(front?40*u:0)-h,sc*(front?1:1.05))})}
 function halfVeg(i,h,x,y,s,rot){g.save();g.translate(x,y);g.rotate(rot);g.beginPath();if(i<2)g.rect(-90*s,h<0?-90*s:-4*s,180*s,h<0?86*s:90*s);else g.rect(h<0?-90*s:0,-95*s,90*s,190*s);g.clip();veg(g,i,0,0,s);if(i===2){line(g,4*s);g.fillStyle='#f0604d';g.beginPath();g.ellipse(0,0,13*s,40*s,0,0,7);g.fill();g.stroke()}if(i===3){line(g,4*s);g.fillStyle='#ffe27a';g.beginPath();g.ellipse(0,10*s,10*s,34*s,0,0,7);g.fill();g.stroke()}g.restore()}
 function vegFall(t){for(const n of notes){if(!n.seg||n.cut||t<n.t-n.beat||t>n.t+n.beat*.5)continue;const q=(t-n.t)/n.beat;let x=cx,y=by-36*u,r=0,s=1.05*u;if(q<0){const z=-q;y-=z*z*330*u;r=z*2*n.side;x+=z*40*u*n.side}else if(q>.2){const z=(q-.2)/.3;x+=z*z*260*u;r=z*5}veg(g,n.v,x,y,s,r)}}
 // 火：連擊越多燒越大
 function flame(x,y,w,h){const N=5;for(const[c,k,st]of[['#d8402f',1,1],['#f58a2c',.72,0],['#ffdf5e',.42,0]]){const W2=w*(.55+.45*k);g.beginPath();g.moveTo(x-W2/2,y);for(let i=0;i<N;i++){const a=x-W2/2+W2*i/N,b=W2/N,m=1-Math.abs(i-(N-1)/2)/(N*.62),f=h*k*(.45+.55*m)*(.82+.25*Math.sin(now*(11+i*2.3)+i*2.1)),tx=a+b*.5+Math.sin(now*7+i)*b*.25;g.quadraticCurveTo(a-b*.12,y-f*.5,tx,y-f);g.quadraticCurveTo(a+b*1.1,y-f*.5,a+b,y-f*.18)}g.quadraticCurveTo(x+W2/2+6,y+h*.12*k,x,y+h*.16*k);g.quadraticCurveTo(x-W2/2-6,y+h*.12*k,x-W2/2,y);g.closePath();g.fillStyle=c;if(st){line(g,4);g.stroke()}g.fill()}}
 function lanterns(){const pul=1+.05*Math.max(0,Math.cos(BP*6.283)),n=Math.max(4,Math.round(W/(88*u))),y0=mode==='menu'?-60:84;line(g,3);g.beginPath();for(let i=0;i<=n;i++){const x=W*i/n;i?g.quadraticCurveTo(x-W/n/2,y0+26,x,y0):g.moveTo(x,y0)}g.stroke();
  for(let i=0;i<n;i++){const x=W*(i+.5)/n,y=y0+30*u;g.save();g.translate(x,y);g.rotate(Math.sin(now*1.4+i)*.08);g.scale(u*pul,u*pul);line(g,4);g.fillStyle=i%2?'#f6c65b':'#e2574c';g.beginPath();g.ellipse(0,0,19,16,0,0,7);g.fill();g.stroke();g.fillStyle=INK;g.fillRect(-8,-19,16,5);g.fillRect(-8,14,16,5);g.restore()}}
+// 教學：上面講招式，右下角有一隻手示範
+function hand(t){const dn=hold||now-knife<.13,sw=now-swept<.3?(now-swept)/.3:0,x=cx+(104-Math.sin(sw*Math.PI/2)*150)*u,y=by+(dn?52:84)*u;g.save();g.translate(x,y);g.scale(u*1.15,u*1.15);if(dn){g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();g.arc(0,-30,20+(now*60%14),0,7);g.stroke()}line(g,5);g.fillStyle='#ffe0bd';g.beginPath();g.moveTo(-11,24);g.lineTo(-11,-22);g.quadraticCurveTo(-11,-34,0,-34);g.quadraticCurveTo(11,-34,11,-22);g.lineTo(11,4);g.quadraticCurveTo(38,2,42,20);g.quadraticCurveTo(44,48,26,66);g.lineTo(-10,66);g.quadraticCurveTo(-34,40,-34,22);g.quadraticCurveTo(-24,12,-11,26);g.closePath();g.fill();g.stroke();g.beginPath();g.moveTo(21,8);g.lineTo(21,20);g.moveTo(31,10);g.lineTo(31,22);g.stroke();g.restore()}
+function tutor(t){const d=demoing(),s=song.tut0,w=Math.min(W-24,380),y=10,px=Math.min(21,w/17);g.fillStyle=CREAM;line(g,4);const R=Math.min(w,W-100);rr(g,12,y,R,82,16);g.fill();g.stroke();txt('新招',46,y+24,17,'#e2574c',0);txt(s.teach,12+R/2+(R>300?14:0),y+(R>300?24:50),Math.min(px,(R-24)/s.teach.length*(R>300?.85:1)),INK,0);const wait=t<M.at(1,0);if(R>300)txt(wait?'注意看':d?'先看一次，不用按':'換你！照著做',12+R/2,y+58,23,d||wait?'#2f6fc4':'#e2574c',0);else txt(wait?'注意看':d?'先看，不用按':'換你！',12+R/2+20,y+24,17,d||wait?'#2f6fc4':'#e2574c',0);
+ if(d)hand(t);else if(t<M.at(song.demo+1,0)+.5)txt('換你！',cx,by-200*u,54*u,'#ffd95a')}
 function lane(t){const y=Math.min(H-52*u,by+(H-by)*.66),x0=Math.max(W*.17,W/2-330*u),x1=Math.min(W+30,W/2+360*u),sp=(x1-x0)/2.1,r=21*u;
  g.fillStyle='#173f45';rr(g,x0-40*u,y-31*u,Math.min(W-x0+60*u,x1-x0+60*u),62*u,31*u);g.fill();line(g,5*u);g.stroke();
  const near=notes.find(n=>!n.done&&n.k==='t'),pulse=Math.max(0,1-(now-knife)/.15);g.lineWidth=5*u;g.strokeStyle=CREAM;g.beginPath();g.arc(x0,y,(25+pulse*6)*u,0,7);g.stroke();
@@ -186,7 +200,8 @@ function drawBubble(){if(!bubble)return;const a=now-bubble.t;if(a>bubble.d){bubb
  const w=Math.max(...L.map(l=>g.measureText(l).width))+30,h=L.length*px*1.4+18,s=Math.min(1,a/.09)*(1+.12*Math.max(0,1-a/.2)),tx=cx-W*.04,ty=by-Math.min((mode==='menu'?160:238)*u,by-118-h/2);
  g.save();g.translate(tx,ty);g.scale(s,s);line(g,4);g.fillStyle=CREAM;g.beginPath();g.moveTo(-16,h/2-3);g.lineTo(18,h/2+22);g.lineTo(14,h/2-3);g.fill();g.stroke();rr(g,-w/2,-h/2,w,h,14);g.fill();g.stroke();g.beginPath();g.moveTo(-14,h/2-5);g.lineTo(17,h/2+17);g.lineTo(12,h/2-5);g.fill();L.forEach((l,i)=>txt(l,0,(i-(L.length-1)/2)*px*1.4,px,INK,0));g.restore()}
 let LX=0,RX=0;
-function hud(){LX=Math.max(30*u,cx-280*u);RX=Math.min(W-46*u,cx+270*u);const pc=clamp(1-gained/total,0,1),w=Math.min(W-112,360),x=12,y=14,h=26;
+function hudXY(){LX=Math.max(30*u,cx-280*u);RX=Math.min(W-46*u,cx+270*u)}
+function hud(){hudXY();const pc=clamp(1-gained/total,0,1),w=Math.min(W-112,360),x=12,y=14,h=26;
  const fire=clamp((combo-7)/40,0,1),ss=score.toLocaleString();g.font=`900 ${30*Math.max(.8,u)}px "Noto Sans TC",sans-serif`;if(combo>=8)flame(x+w/2,76,g.measureText(ss).width+40+fire*40,34+fire*46);txt(ss,x+w/2,62,30*Math.max(.8,u)*(1+.12*Math.max(0,1-(now-pop)/.14)),'#fff');if(mult()>1)txt('×'+mult(),x+w/2+g.measureText(ss).width/2+26,66,17,'#ffd95a');
  g.fillStyle='#173f45';rr(g,x,y,w,h,13);g.fill();if(pc>.03){g.fillStyle=pc>.5?'#abcfdb':pc>.2?'#f6c65b':'#e2574c';rr(g,x,y,Math.max(26,w*pc),h,13);g.fill()}line(g,4);rr(g,x,y,w,h,13);g.stroke();txt(`啵啵的面子 ${Math.round(pc*100)}%`,x+w/2,y+h/2+1,15,CREAM,INK,.3);
  if(combo>=8)flame(RX,by-172*u,(74+fire*26)*u,(50+fire*70)*u);if(combo>1){const s=1+.35*Math.max(0,1-(now-pop)/.14);txt(combo,RX,by-190*u,44*u*s,combo>=30?'#ffd95a':CREAM);txt('連擊',RX,by-158*u,15*u)}
@@ -213,21 +228,25 @@ function frame(){const n=performance.now()/1000,dt=Math.min(.05,n-now);now=n;req
  parts=parts.filter(p=>{const a=(now-p.t)/p.d;if(a>=1)return 0;p.x+=p.vx*dt;p.y+=p.vy*dt;if(!p.note)p.vy+=700*u*dt;g.globalAlpha=1-a;if(p.veg!=null){halfVeg(p.veg,p.h,p.x,p.y,1.05*u,p.h*a*2.4)}else if(p.note)txt('啵',p.x,p.y,26*u,'#cfe9f2');else{g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,p.r,0,7);g.fill()}g.globalAlpha=1;return 1});
  g.restore();
  if(dk>.02){g.fillStyle=`rgba(7,20,24,${.94*dk})`;g.fillRect(0,0,W,H);g.fillStyle='#fff';for(const e of[-1,1]){const ex=fx+e*27*u,ey=fy-82*u;g.beginPath();g.ellipse(ex,ey,10*u,(BP%4>3.8?1:12)*u,0,0,7);g.fill()}g.fillStyle='#07141a';for(const e of[-1,1]){g.beginPath();g.arc(fx+e*27*u+3*u,fy-80*u,5*u,0,7);g.fill()}}
- if(mode==='play'||mode==='pause'){hud();lane(t);flying=flying.filter(f=>{const a=(now-f.t)/1.15;if(a>=1)return 0;let x,y,s;if(a<.35){const q=a/.35;x=lerp(f.sx,LX+36*u,q);y=lerp(by,by-205*u,q)-Math.sin(q*3.14)*60*u;s=lerp(.5,1.15,q)}else if(a<.65){x=LX+36*u;y=by-205*u;s=1.15+Math.sin((a-.35)*30)*.08}else{const q=(a-.65)/.35;x=lerp(LX+36*u,LX,q*q);y=by-205*u+(f.i*50-10)*q*u;s=lerp(1.15,.36,q)}veg(g,f.i,x,y,s*u,Math.sin(a*12)*.15);if(a>.2&&a<.65)txt(VEG[f.i].n+'！',x+6*u,y+78*u,28*u,'#ffd95a');return 1})}
- if(mode!=='end')drawBubble()}
+ if(mode==='play'||mode==='pause'){if(song.tut0){hudXY();tutor(t)}else hud();lane(t);if(mode==='play'&&AU.ctx.state!=='running')txt('點一下畫面開聲音',cx,by-120*u,28*u,'#ffd95a');flying=flying.filter(f=>{const a=(now-f.t)/1.15;if(a>=1)return 0;let x,y,s;if(a<.35){const q=a/.35;x=lerp(f.sx,LX+36*u,q);y=lerp(by,by-205*u,q)-Math.sin(q*3.14)*60*u;s=lerp(.5,1.15,q)}else if(a<.65){x=LX+36*u;y=by-205*u;s=1.15+Math.sin((a-.35)*30)*.08}else{const q=(a-.65)/.35;x=lerp(LX+36*u,LX,q*q);y=by-205*u+(f.i*50-10)*q*u;s=lerp(1.15,.36,q)}veg(g,f.i,x,y,s*u,Math.sin(a*12)*.15);if(a>.2&&a<.65)txt(VEG[f.i].n+'！',x+6*u,y+78*u,28*u,'#ffd95a');return 1})}
+ if(mode==='wait'&&flash)txt(flash.s,cx,by-190*u,Math.min(46*u,W/flash.s.length*.85),flash.c);if(mode!=='end')drawBubble()}
 
 // ---------- 按鈕
-function drawSongs(){$('songs').replaceChildren(...SONGS.map(s=>{const b=document.createElement('button'),n=document.createElement('b'),l=document.createElement('span'),i=document.createElement('i'),d=document.createElement('div');i.textContent=s.level;n.textContent=s.name;l.textContent=`${s.by}・${best[s.id]!=null?`最好 ${best[s.id]}%`:s.teach}`;d.append(n,l);b.append(i,d);if(s===(SONGS.find(x=>best[x.id]==null)||SONGS[9]))b.className='next';b.onclick=()=>play(s);return b}))}
+function drawSongs(){$('songs').replaceChildren(...SONGS.map(s=>{const b=document.createElement('button'),n=document.createElement('b'),l=document.createElement('span'),i=document.createElement('i'),d=document.createElement('div');i.textContent=s.level;n.textContent=s.name;l.textContent=`${s.by}・${best[s.id]!=null?`最好 ${best[s.id]}%`:s.teach}`;d.append(n,l);b.append(i,d);if(s===(SONGS.find(x=>best[x.id]==null)||SONGS[9]))b.className='next';b.onclick=()=>start(s);return b}))}
 const hit=e=>{if(mode==='play'){e.preventDefault();clock();if(e.type==='pointerdown'){sx0=e.clientX;sy0=e.clientY}chop(e.type==='keydown')}};let sx0=0,sy0=0;
 addEventListener('pointermove',e=>{if(pend&&Math.hypot(e.clientX-sx0,e.clientY-sy0)>16)flick()});
 cv.addEventListener('pointerdown',hit);for(const k of['pointerup','pointercancel','keyup','blur'])addEventListener(k,()=>{release();if(pend&&mode==='play'){const n=pend.n;pend=null;if(!n.done){n.done=2;const c=combo;if(c>=8)lose();else combo=0;say('noflick',{force:1});judge={s:'要用滑的',c:'#ff8f7d',t:now};AU.whiff()}}});for(const k of['touchstart','contextmenu'])cv.addEventListener(k,e=>e.preventDefault(),{passive:false});
 addEventListener('keydown',e=>{if(e.repeat)return;if(e.key==='Escape'){mode==='play'?pause():mode==='pause'&&resume()}else if(mode==='play'&&e.target.id!=='bPause'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key!=='Tab')hit(e)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
-$('bPause').onclick=pause;$('bGo').onclick=resume;$('bQuit').onclick=home;$('bAgain').onclick=()=>play(song);$('bNext').onclick=()=>play(SONGS[SONGS.indexOf(song)+1]||song);$('bList').onclick=home;
+$('bSkip').onclick=()=>{if(!song||!song.tut0)return;const s=song.tut0;if(!learned.includes(s.id)){learned.push(s.id);store.set('learn',learned)}stop();play(s)};
+$('bTest').onclick=()=>{AU.boot();setTimeout(()=>AU.say(6),80);const e=$('tested');e.hidden=false;e.textContent='有聽到啵啵啵嗎？沒有的話，把手機側邊的音量按大。';e.scrollIntoView({block:'nearest'})};
+$('bHow').onclick=()=>{$('hList').replaceChildren(...SONGS.filter(s=>s.tut).map(s=>{const d=document.createElement('div'),t=document.createElement('span'),b=document.createElement('button');t.textContent=s.teach;b.textContent='練習';b.onclick=()=>{tries=0;play(tutSong(s))};d.append(t,b);return d}));$('how').hidden=false};$('bHc').onclick=()=>$('how').hidden=true;
+addEventListener('touchend',()=>{if(mode==='play'&&AU.ctx.state!=='running')AU.boot()});
+$('bPause').onclick=pause;$('bGo').onclick=resume;$('bQuit').onclick=home;$('bAgain').onclick=()=>play(song);$('bNext').onclick=()=>start(SONGS[SONGS.indexOf(song)+1]||song);$('bList').onclick=home;
 const nud=d=>{cal=clamp(cal+d,-.2,.25);if(Math.abs(cal)<.005)cal=0;store.set('cal',cal);showCal();AU.tick()};$('cE').onclick=()=>nud(-.02);$('cL').onclick=()=>nud(.02);
 $('bShare').onclick=async()=>{const s=finish.txt;try{if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({text:s});return}}catch(e){if(e.name==='AbortError')return}try{await navigator.clipboard.writeText(s);$('bShare').textContent='複製好了，貼給他'}catch(e){$('eY').textContent=s;$('eY').style.userSelect=$('eY').style.webkitUserSelect='text'}};
 $('bLines').onclick=()=>{const A=[...new Set(allLines())],h=A.filter(l=>seen.has(l));$('lT').textContent=`被嗆語錄 ${h.length}／${A.length}`;$('lList').replaceChildren(...A.sort((a,b)=>seen.has(b)-seen.has(a)).map(l=>{const e=document.createElement('li'),ok=seen.has(l);e.textContent=ok?l.replace('{n}','很多').replace('{v}','蔥'):'還沒被這句嗆過';if(!ok)e.className='no';return e}));$('lines').hidden=false};
 $('bLc').onclick=()=>$('lines').hidden=true;
-window.__bobo={get s(){return{mode,pos,cal,combo,score,maxCombo,gained,total,empties,vegs,perfects}},chop,flick,notes:()=>notes,release,play:i=>play(SONGS[i])};
+window.__bobo={get s(){return{mode,pos,cal,combo,score,maxCombo,gained,total,empties,vegs,perfects}},chop,flick,notes:()=>notes,release,play:i=>play(SONGS[i]),start:i=>start(SONGS[i]),get song(){return song}};
 size();drawSongs();if(document.fonts)document.fonts.load('900 20px "Noto Sans TC"','啵').catch(()=>{});requestAnimationFrame(frame);
 }

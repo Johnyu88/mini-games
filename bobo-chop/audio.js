@@ -52,12 +52,18 @@ for(const e of ev){const s=e.beat/4;if(e.k==='d'){tone(c,out,420,e.t,.35,.25,'sa
  if(e.k==='x')tone(c,out,900,e.t-s*2,s*2,.05,'sine',1700)}
 {const t=M.at(last,0);const C=chord(ch[0]);kick(c,out,t,1);C.forEach(f=>{tone(c,out,f,t,1.4,.12,'triangle');tone(c,out,f*2,t,1.2,.06,'sawtooth',0,1800)});hiss(c,out,t,1.1,.14,5000)}
 const b=c.buf;for(let i=0;i<b.length;i++)b[i]=Math.tanh(b[i]*1.05)*.8;const o=ctx.createBuffer(1,b.length,PR);o.getChannelData(0).set(b);return o}
-let ctx,master;
-function boot(){if(!ctx){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}ctx=new(window.AudioContext||webkitAudioContext)({latencyHint:'interactive'});master=ctx.createGain();master.connect(ctx.destination)}if(ctx.state!=='running')ctx.resume();return ctx}
+let ctx,master,quiet;
+// iPhone 開靜音時，網頁合成的聲音會被關掉。同時放一段聽不見的錄音，手機就會當成在播音樂，靜音也聽得到
+function unmute(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+ if(!quiet){const n=16000,b=new DataView(new ArrayBuffer(44+n*2)),w=(o,s)=>{for(let i=0;i<s.length;i++)b.setUint8(o+i,s.charCodeAt(i))};w(0,'RIFF');b.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,16000,true);b.setUint32(28,32000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,n*2,true);for(let i=0;i<n;i++)b.setInt16(44+i*2,i%2,true);
+  quiet=document.createElement('audio');quiet.setAttribute('playsinline','');quiet.disableRemotePlayback=true;quiet.loop=true;quiet.src=URL.createObjectURL(new Blob([b.buffer],{type:'audio/wav'}))}
+ const p=quiet.play();if(p)p.catch(()=>{})}
+function hush(){if(quiet)quiet.pause()}
+function boot(){unmute();if(!ctx){ctx=new(window.AudioContext||webkitAudioContext)({latencyHint:'interactive'});master=ctx.createGain();master.connect(ctx.destination)}if(ctx.state!=='running')ctx.resume();return ctx}
 const cache={};
 async function load(song){return cache[song.id]??=song.audio?ctx.decodeAudioData(await(await fetch(song.audio)).arrayBuffer()):await render(song)}
 const live=f=>(...a)=>{if(ctx&&ctx.state==='running')f(ctx.currentTime,...a)};
-return{boot,load,parse,map,hz,get ctx(){return ctx},get out(){return master},
+return{boot,hush,load,parse,map,hz,get ctx(){return ctx},get out(){return master},
  slap:live((t,p,good)=>{hiss(ctx,master,t,.06,good?.5:.28,1800,'bandpass',.8);tone(ctx,master,good?190:150,t,.14,.55,'sine',60);if(p){tone(ctx,master,p,t,.24,good?.3:.2,'triangle');if(good)tone(ctx,master,p*2,t,.18,.1)}}),
  hold:live((t,p,d)=>{tone(ctx,master,p,t,d+.3,.13,'triangle');for(let i=0;i<d/.09;i++)tone(ctx,master,p/2+R8(),t+i*.09,.06,.07,'square',0,1500)}),
  cut:live((t,p)=>{hiss(ctx,master,t,.07,.45,3200,'bandpass',1);hiss(ctx,master,t+.03,.09,.2,1200,'bandpass',1);tone(ctx,master,170,t,.09,.4,'sine',80);if(p)tone(ctx,master,p*2,t,.2,.16,'triangle')}),
